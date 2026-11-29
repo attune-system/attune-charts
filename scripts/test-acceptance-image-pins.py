@@ -28,7 +28,7 @@ class Pins(unittest.TestCase):
 
     def test_current_release_selection(self):
         values = yaml.safe_load((ROOT / "charts/attune/values.yaml").read_text())
-        record = yaml.safe_load((ROOT / "docs/published-images-0.11.1.json").read_text())
+        record = yaml.safe_load((ROOT / "docs/published-images-0.11.2.json").read_text())
         current = values["global"]["imageTag"]
         platform_record_path = ROOT / f"docs/published-images-{current}.json"
         platform_record = (yaml.safe_load(platform_record_path.read_text())
