@@ -1,3 +1,4 @@
+{{- $managerDatabaseEnabled := eq (include "attune.managerDatabaseEnabled" .) "true" }}
 {{- if and .Values.security.oidc.enabled (empty .Values.security.oidc.discoveryUrl) }}
 {{- fail "security.oidc.discoveryUrl is required when OIDC is enabled" }}
 {{- end }}
@@ -59,6 +60,19 @@
 {{- $rollingReplicas := add $replicas (div (add $replicas 3) 4) }}
 {{- $requiredDatabaseConnections = add $requiredDatabaseConnections (mul $rollingReplicas (int (default 5 $worker.maxDatabaseConnections))) }}
 {{- end }}
+{{- if $managerDatabaseEnabled }}
+{{- $supervisors := int .Values.supervisor.replicaCount }}
+{{- $requiredDatabaseConnections = add $requiredDatabaseConnections $supervisors (div (add $supervisors 3) 4) }}
+{{- range $pool := .Values.managerPools.pools }}
+{{- if eq ($pool.mode | default "apiOnly") "managedPostgres" }}
+{{- $replicas := 1 }}
+{{- if hasKey $pool "replicas" }}
+{{- $replicas = int $pool.replicas }}
+{{- end }}
+{{- $requiredDatabaseConnections = add $requiredDatabaseConnections (mul 2 $replicas) }}
+{{- end }}
+{{- end }}
+{{- end }}
 {{- if and .Values.database.postgresql.enabled (lt (int .Values.database.postgresql.maxConnections) $requiredDatabaseConnections) }}
 {{- fail (printf "database.postgresql.maxConnections must be at least %d for rolling application pools plus database.connectionReserve" $requiredDatabaseConnections) }}
 {{- end }}
@@ -71,11 +85,11 @@
 {{- if and (eq .Values.storage.mode "object") (eq .Values.storage.object.provider "s3") (empty .Values.storage.object.region) }}
 {{- fail "storage.object.region is required for S3 object mode" }}
 {{- end }}
-{{- if and (eq .Values.storage.mode "object") (not .Values.serviceAccounts.api.create) (empty .Values.serviceAccounts.api.name) }}
-{{- fail "serviceAccounts.api.name is required when object mode uses an existing API service account" }}
+{{- if and (or (eq .Values.storage.mode "object") $managerDatabaseEnabled) (not .Values.serviceAccounts.api.create) (empty .Values.serviceAccounts.api.name) }}
+{{- fail "serviceAccounts.api.name is required when object mode or managed PostgreSQL uses an existing API service account" }}
 {{- end }}
-{{- if and (eq .Values.storage.mode "object") (not .Values.serviceAccounts.supervisor.create) (empty .Values.serviceAccounts.supervisor.name) }}
-{{- fail "serviceAccounts.supervisor.name is required when object mode uses an existing supervisor service account" }}
+{{- if and (or (eq .Values.storage.mode "object") $managerDatabaseEnabled) (not .Values.serviceAccounts.supervisor.create) (empty .Values.serviceAccounts.supervisor.name) }}
+{{- fail "serviceAccounts.supervisor.name is required when object mode or managed PostgreSQL uses an existing supervisor service account" }}
 {{- end }}
 apiVersion: v1
 kind: ConfigMap
@@ -85,6 +99,39 @@ metadata:
     {{- include "attune.labels" . | nindent 4 }}
 data:
   config.yaml: |
+    {{- if $managerDatabaseEnabled }}
+    maintenance:
+      manager_database_credentials_file: /var/run/attune-supervisor-db/url
+    {{- end }}
+    {{- if .Values.managerPools.pools }}
+    manager_enrollments:
+      {{- range .Values.managerPools.pools }}
+      - role: {{ .role | quote }}
+        pool: {{ .name | quote }}
+        secret_sha256: {{ required "managerPools.pools[].enrollmentDigest is required" .enrollmentDigest | quote }}
+        {{- with .labels }}
+        labels:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+        {{- with .taints }}
+        taints:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+      {{- end }}
+    {{- end }}
+    {{- if $managerDatabaseEnabled }}
+    manager_kubernetes_database:
+      namespace: {{ .Release.Namespace | quote }}
+      audience: {{ include "attune.managerDatabaseName" . | quote }}
+      pools:
+        {{- range .Values.managerPools.pools }}
+        {{- if eq (.mode | default "apiOnly") "managedPostgres" }}
+        - role: {{ .role | quote }}
+          pool: {{ .name | quote }}
+          service_account: {{ include "attune.managerDatabasePoolName" (dict "root" $ "pool" .) | quote }}
+        {{- end }}
+        {{- end }}
+    {{- end }}
     security:
       {{- with .Values.security.loginDisclosure }}
       login_disclosure: {{ . | quote }}

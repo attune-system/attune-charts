@@ -482,3 +482,17 @@ sensorWorkers:
 #     image: nikolaik/python-nodejs:python3.12-nodejs22-slim
 #     replicas: 1
 #     runtimes: [python, node, shell, native]
+
+# Optional API-managed action and sensor pools. Omit mode for API-only access.
+managerPools:
+  apiUrl: ""
+  pools: []
+
+# Shared settings for pools that explicitly select mode: managedPostgres.
+managerDatabase:
+  postgresUrl: ""
+  loginPrefix: ""
+  adminSecret: ""
+  supervisorSecret: ""
+  apiDatabaseRole: ""
+  caSecret: ""

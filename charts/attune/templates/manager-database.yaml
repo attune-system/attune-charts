@@ -1,0 +1,152 @@
+{{- if eq (include "attune.managerDatabaseEnabled" .) "true" }}
+{{- $root := . }}
+{{- $settings := .Values.managerDatabase }}
+{{- $key := include "attune.managerDatabaseName" . }}
+{{- $prefix := required "managerDatabase.loginPrefix is required" $settings.loginPrefix }}
+{{- if not (regexMatch "^[a-z][a-z0-9_]{0,27}$" $prefix) }}
+{{- fail "managerDatabase.loginPrefix must be a unique PostgreSQL role prefix of at most 28 characters" }}
+{{- end }}
+{{- if or (not (hasPrefix "postgresql://" $settings.postgresUrl)) (not (regexMatch "[?&]sslmode=verify-full(&|$)" $settings.postgresUrl)) (contains "@" $settings.postgresUrl) (regexMatch "(?i)[?&](password|passfile|user)=" $settings.postgresUrl) }}
+{{- fail "managerDatabase.postgresUrl requires a credential-free PostgreSQL URL with sslmode=verify-full" }}
+{{- end }}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $key }}
+rules:
+  - apiGroups: ["authentication.k8s.io"]
+    resources: ["tokenreviews"]
+    verbs: ["create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ $key }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ $key }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "attune.apiServiceAccountName" . }}
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $key }}
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $key }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $key }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "attune.apiServiceAccountName" . }}
+    namespace: {{ .Release.Namespace }}
+  - kind: ServiceAccount
+    name: {{ include "attune.supervisorServiceAccountName" . }}
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $key }}
+data:
+  provision.sql: |
+    {{- .Files.Get "files/manager-db/provision.sql" | nindent 4 }}
+  provision-retirement.sql: |
+    {{- .Files.Get "files/manager-db/provision-retirement.sql" | nindent 4 }}
+{{- if ne .Values.database.postgresql.majorUpgradeStage "cutover" }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ printf "%s-%v" ($key | trunc 48 | trimSuffix "-") .Release.Revision }}
+spec:
+  activeDeadlineSeconds: 320
+  ttlSecondsAfterFinished: 600
+  backoffLimit: 2
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      {{- include "attune.podSecurityContext" (dict "root" . "useLocalStorage" false) | nindent 6 }}
+      containers:
+        - name: provision
+          image: postgres:18-alpine
+          {{- include "attune.containerSecurityContext" (dict "root" . "identity" "postgres") | nindent 10 }}
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              export PGCONNECT_TIMEOUT=5
+              export PGOPTIONS="-c search_path=$APP_SCHEMA"
+              psql_verified() {
+                psql -X --dbname='service=attune-manager-provision sslmode=verify-full gssencmode=disable' "$@"
+              }
+              until psql_verified -Atq -c 'SELECT to_regclass(current_schema() || $q$.manager_db_credential$q$) IS NOT NULL' | grep -qx t; do
+                sleep 2
+              done
+              psql_verified -q -v ON_ERROR_STOP=1 -v prefix="$LOGIN_PREFIX" -v caller="$CALLER_ROLE" <<'SQL'
+              \getenv caller_password CALLER_PASSWORD
+              SELECT format('CREATE ROLE %I NOLOGIN', :'prefix' || suffix)
+              FROM (VALUES ('_operations'), ('_action'), ('_sensor')) AS roles(suffix)
+              WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'prefix' || suffix)
+              \gexec
+              SELECT format('CREATE ROLE %I NOLOGIN CREATEROLE', :'prefix' || '_provisioner')
+              WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'prefix' || '_provisioner')
+              \gexec
+              SELECT format('CREATE ROLE %I LOGIN PASSWORD %L', :'caller', :'caller_password')
+              WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'caller')
+              \gexec
+              SQL
+              psql_verified -q -v app_schema="$APP_SCHEMA" -v operation_owner="${LOGIN_PREFIX}_operations" \
+                -v action_group="${LOGIN_PREFIX}_action" -v sensor_group="${LOGIN_PREFIX}_sensor" \
+                -f /opt/attune/role-sql/provision.sql >/dev/null
+              psql_verified -q -v app_schema="$APP_SCHEMA" -v login_prefix="$LOGIN_PREFIX" \
+                -v action_group="${LOGIN_PREFIX}_action" -v sensor_group="${LOGIN_PREFIX}_sensor" \
+                -v retirement_owner="${LOGIN_PREFIX}_provisioner" -v retirement_caller="$CALLER_ROLE" \
+                -v api_role="$API_DATABASE_ROLE" -v database="$DATABASE_NAME" \
+                -f /opt/attune/role-sql/provision-retirement.sql >/dev/null
+          env:
+            - {name: PGSERVICEFILE, value: /var/run/attune-admin/pg_service.conf}
+            - name: CALLER_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "managerDatabase.supervisorSecret is required" $settings.supervisorSecret | quote }}
+                  key: password
+            - name: APP_SCHEMA
+              value: {{ .Values.database.schema | quote }}
+            - name: DATABASE_NAME
+              value: {{ .Values.database.database | quote }}
+            - name: LOGIN_PREFIX
+              value: {{ $prefix | quote }}
+            - name: CALLER_ROLE
+              value: {{ printf "%s_supervisor" $prefix | quote }}
+            - name: API_DATABASE_ROLE
+              value: {{ required "managerDatabase.apiDatabaseRole is required" $settings.apiDatabaseRole | quote }}
+          volumeMounts:
+            - name: sql
+              mountPath: /opt/attune/role-sql
+              readOnly: true
+            - {name: admin, mountPath: /var/run/attune-admin, readOnly: true}
+            {{- include "attune.managerDatabaseCAMount" $root | nindent 12 }}
+      volumes:
+        - name: sql
+          configMap:
+            name: {{ $key }}
+        - name: admin
+          secret:
+            secretName: {{ required "managerDatabase.adminSecret is required" $settings.adminSecret | quote }}
+            items: [{key: pg_service.conf, path: pg_service.conf}]
+        {{- include "attune.managerDatabaseCAVolume" $root | nindent 8 }}
+{{- end }}
+{{- end }}

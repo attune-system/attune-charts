@@ -575,6 +575,29 @@
         }
       }
     },
+    "managerPools": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "apiUrl": { "type": "string" },
+        "pools": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/managerPool" }
+        }
+      }
+    },
+    "managerDatabase": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "postgresUrl": { "type": "string" },
+        "loginPrefix": { "type": "string" },
+        "adminSecret": { "type": "string" },
+        "supervisorSecret": { "type": "string" },
+        "apiDatabaseRole": { "type": "string" },
+        "caSecret": { "type": "string" }
+      }
+    },
     "actionWorkers": {
       "type": "array",
       "items": { "$ref": "#/definitions/actionWorker" }
@@ -585,6 +608,43 @@
     }
   },
   "definitions": {
+    "managerPool": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["role", "name", "image", "enrollmentSecret", "enrollmentDigest"],
+      "properties": {
+        "role": { "enum": ["action", "sensor"] },
+        "mode": { "enum": ["apiOnly", "managedPostgres"], "default": "apiOnly" },
+        "name": { "type": "string", "pattern": "^[a-z0-9]([a-z0-9-]{0,29}[a-z0-9])?$" },
+        "image": { "type": "string", "minLength": 1 },
+        "replicas": { "$ref": "#/definitions/replicas" },
+        "enrollmentSecret": { "type": "string", "minLength": 1 },
+        "enrollmentDigest": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "spoolStorageClass": { "type": "string" },
+        "spoolSize": { "type": "string", "minLength": 1 },
+        "runtimeClassName": { "type": "string" },
+        "notifierWsUrl": { "type": "string" },
+        "labels": { "$ref": "#/definitions/stringMap" },
+        "taints": { "type": "array", "items": { "type": "object" } },
+        "resources": { "type": "object" },
+        "podSecurityContext": { "$ref": "#/definitions/podSecurityContext" },
+        "containerSecurityContext": { "$ref": "#/definitions/containerSecurityContextOverride" },
+        "env": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name"],
+            "properties": {
+              "name": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" },
+              "value": { "type": "string" },
+              "valueFrom": { "type": "object" }
+            },
+            "additionalProperties": false
+          }
+        },
+        "egress": { "type": "array", "items": { "type": "object" } }
+      }
+    },
     "port": {
       "type": "integer",
       "minimum": 1,

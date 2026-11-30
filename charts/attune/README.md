@@ -11,7 +11,7 @@ This chart installs the Attune platform, including these components:
 The chart defaults target a small single-node k3s cluster. All platform
 Deployments use one replica, and shared claims use `ReadWriteOnce`.
 
-Chart `0.11.5` targets Attune `0.11.2` and core pack `1.0.9`, using the
+Chart `0.11.6` targets Attune `0.11.2` and core pack `1.0.9`, using the
 independently versioned `core-1.0.9` init-packs image. Defaults pin the published
 AMD64/ARM64 image indexes from release commit
 `136606f6610b53255b9294a40a12b22bdbfab16c`, including the compatible injected
@@ -967,7 +967,7 @@ consistent set.
 
 ### Native core 1.0.7 worker compatibility
 
-Chart `0.11.5` selects Attune `0.11.2` and its published core `1.0.9`.
+Chart `0.11.6` selects Attune `0.11.2` and its published core `1.0.9`.
 The rollout requirements below still apply; the measured `0.11.0` / core `1.0.7`
 acceptance results are historical and do not establish live `1.0.9` acceptance.
 
@@ -1217,3 +1217,99 @@ web:
           - attune.example.com
         secretName: attune-example-com-tls
 ```
+
+
+## Configure action and sensor manager pools
+
+Attune 0.11.2 supports API-managed action and sensor pools. Both modes use
+`--api-manager`, HTTPS API enrollment, and Bubblewrap in the manager runtime
+image. Use `managerPools.pools` to choose a mode for each pool:
+
+```yaml
+managerPools:
+  apiUrl: https://attune.example.com
+  pools:
+    - role: action
+      name: build
+      mode: apiOnly
+      image: registry.example.com/build-runtime:1
+      enrollmentSecret: attune-build-enrollment
+      enrollmentDigest: "<lowercase SHA-256 of the pool credential>"
+    - role: sensor
+      name: observe
+      mode: managedPostgres
+      image: registry.example.com/sensor-runtime:1
+      enrollmentSecret: attune-observe-enrollment
+      enrollmentDigest: "<lowercase SHA-256 of the pool credential>"
+```
+
+`apiOnly` is the default for each entry and sends all platform operations through
+Attune's API. `managedPostgres` adds a Pod-bound PostgreSQL login for scoped
+session inspection and withdrawal. Action execution, sensors, and file transfers
+continue to use the API in both modes. Only `managedPostgres` pools enable the
+Supervisor credential reconciler and require the shared `managerDatabase`
+settings shown in [the mixed-mode fixture](ci/manager-database-values.yaml).
+
+Supply each pool's existing Secret with its enrollment credential at `key` and
+set the matching `enrollmentDigest`. Use separate credentials per pool. Action
+pools also require a stable `log-key` for encrypted log custody and a storage
+class that supports the per-Pod RWO spool. Set `spoolStorageClass` if the cluster
+default is unsuitable. Pack and runtime caches use `storage.local` on both modes,
+including per-Pod RWO ephemeral claims when configured. These credential and
+custody paths are separate from the workload's packs, runtimes, and scratch.
+
+Choose a runtime image that includes Bubblewrap and trusts the API's HTTPS
+endpoint. Set a node-approved `containerSecurityContext.seccompProfile` where
+necessary for unprivileged namespaces. Sensor pools default to the API origin's
+secure `/ws` endpoint for rule notifications. Use `notifierWsUrl` for a separate
+secure route.
+
+Set each pool's `egress` to its complete list of Kubernetes NetworkPolicy rules
+if the chart should own that policy. Allow DNS, the internal API Service health
+check, the configured HTTPS API, any sensor notifier route, and the destinations
+required by workloads. Reserve PostgreSQL egress for pools explicitly using
+`managedPostgres`. When `egress` is omitted, supply the corresponding policy
+through the cluster. Verify that other policies do not grant wider access.
+
+Existing `actionWorkers` and `sensorWorkers` can run alongside the manager pools
+for migration. Drain and remove those pools, then set both lists to `[]` when all
+work should go through managed agents. For rollout checks, see the [API-only
+manager cutover guide](https://github.com/attune-system/attune/blob/v0.11.2/docs/deployment/api-only-managers.md#first-party-chart-and-installer-cutover).
+
+### Provision managed PostgreSQL credentials
+
+- Set `managerDatabase.postgresUrl` to a credential-free PostgreSQL URL with
+  `sslmode=verify-full`. Require SCRAM for the manager roles. Set `caSecret`
+  to mount `ca.crt` under `/var/run/attune-postgres` if the database uses a
+  custom CA. Set `loginPrefix` to a role prefix unique within the PostgreSQL
+  cluster and `apiDatabaseRole` to the API's existing PostgreSQL role.
+- Supply `adminSecret` with the `pg_service.conf` key defining the
+  `attune-manager-provision` service. The Job waits for the database credential
+  migration, then provisions roles and guarded operations using that service.
+  All provisioning connections enforce `sslmode=verify-full`. Use a database
+  hostname that matches its certificate and configure `sslrootcert` in the
+  service file if the administrator connection needs a custom trust root.
+  The administrator must be able to install grants and change function ownership.
+- Supply a separate `supervisorSecret` with `password` and `url` keys. The Job
+  creates the `<loginPrefix>_supervisor` login from the password when absent.
+  The Supervisor mounts only the verified TLS connection URL. Rotate this
+  installation credential in PostgreSQL and the Secret together, then restart
+  the Supervisor to load it.
+- Keep Pod and ServiceAccount creation in the namespace under trusted operators.
+  The API uses TokenReview and namespaced Pod reads. The Supervisor uses Pod
+  reads. The chart projects an audience-specific token only for the database
+  pools. Those pool ServiceAccounts have no Kubernetes API grants.
+
+The connection budget allows two PostgreSQL connections per managed PostgreSQL
+replica during rotation, and one reconciler connection per Supervisor replica.
+The managed PostgreSQL readiness probe checks the local credential health
+signal. API-backed work can continue during a database probe failure.
+
+To retire a pool or switch it to API-only, first set its `replicas` to zero
+while it is still in `managedPostgres` mode. After the Supervisor retires its
+existing logins and drains their sessions, remove the pool or switch its mode.
+When retiring the last managed PostgreSQL pool, verify there are no active
+managed logins, then have the DBA disable the dedicated `<loginPrefix>_supervisor`
+login and terminate its remaining sessions before removing the chart's database
+provisioning configuration or rolling back to a chart without managed mode.
+Helm resource removal leaves PostgreSQL roles and grants in place.
