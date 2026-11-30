@@ -416,6 +416,16 @@ securityContext:
       done
 {{- end -}}
 
+{{- define "attune.managerDatabaseEnabled" -}}
+{{- $enabled := false -}}
+{{- range .Values.managerPools.pools -}}
+{{- if eq (.mode | default "apiOnly") "managedPostgres" -}}
+{{- $enabled = true -}}
+{{- end -}}
+{{- end -}}
+{{- $enabled -}}
+{{- end -}}
+
 {{- define "attune.managerDatabaseName" -}}
 {{- $scope := printf "%s/%s" .Release.Namespace .Release.Name -}}
 {{- printf "%s-manager-db-%s" ((include "attune.fullname" .) | trunc 34 | trimSuffix "-") (sha256sum $scope | trunc 10) -}}

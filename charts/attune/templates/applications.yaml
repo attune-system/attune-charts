@@ -51,10 +51,10 @@ spec:
     spec:
       terminationGracePeriodSeconds: {{ .Values.api.terminationGracePeriodSeconds }}
       {{- include "attune.podSecurityContext" (dict "root" . "useLocalStorage" (eq .Values.storage.mode "object")) | nindent 6 }}
-      {{- if or (eq .Values.storage.mode "object") .Values.managerDatabase.enabled }}
+      {{- if or (eq .Values.storage.mode "object") (eq (include "attune.managerDatabaseEnabled" .) "true") }}
       serviceAccountName: {{ include "attune.apiServiceAccountName" . | quote }}
       {{- end }}
-      {{- if .Values.managerDatabase.enabled }}
+      {{- if (eq (include "attune.managerDatabaseEnabled" .) "true") }}
       automountServiceAccountToken: true
       {{- end }}
       {{- if .Values.global.imagePullSecrets }}
@@ -275,10 +275,10 @@ spec:
         attune.dev/release-revision: {{ .Release.Revision | quote }}
     spec:
       {{- include "attune.podSecurityContext" (dict "root" . "useLocalStorage" (eq .Values.storage.mode "object")) | nindent 6 }}
-      {{- if or (eq .Values.storage.mode "object") .Values.managerDatabase.enabled }}
+      {{- if or (eq .Values.storage.mode "object") (eq (include "attune.managerDatabaseEnabled" .) "true") }}
       serviceAccountName: {{ include "attune.supervisorServiceAccountName" . | quote }}
       {{- end }}
-      {{- if .Values.managerDatabase.enabled }}
+      {{- if (eq (include "attune.managerDatabaseEnabled" .) "true") }}
       automountServiceAccountToken: true
       {{- end }}
       {{- if .Values.global.imagePullSecrets }}
@@ -322,14 +322,14 @@ spec:
               subPath: config.yaml
             - name: artifacts
               mountPath: /opt/attune/artifacts
-            {{- if .Values.managerDatabase.enabled }}
+            {{- if (eq (include "attune.managerDatabaseEnabled" .) "true") }}
             - name: manager-db-caller
               mountPath: /var/run/attune-supervisor-db
               readOnly: true
             {{- include "attune.managerDatabaseCAMount" . | nindent 12 }}
             {{- end }}
       volumes:
-        {{- if .Values.managerDatabase.enabled }}
+        {{- if (eq (include "attune.managerDatabaseEnabled" .) "true") }}
         - name: manager-db-caller
           secret:
             secretName: {{ .Values.managerDatabase.supervisorSecret | quote }}

@@ -11,7 +11,7 @@ This chart installs the Attune platform, including these components:
 The chart defaults target a small single-node k3s cluster. All platform
 Deployments use one replica, and shared claims use `ReadWriteOnce`.
 
-Chart `0.11.5` targets Attune `0.11.2` and core pack `1.0.9`, using the
+Chart `0.11.6` targets Attune `0.11.2` and core pack `1.0.9`, using the
 independently versioned `core-1.0.9` init-packs image. Defaults pin the published
 AMD64/ARM64 image indexes from release commit
 `136606f6610b53255b9294a40a12b22bdbfab16c`, including the compatible injected
@@ -967,7 +967,7 @@ consistent set.
 
 ### Native core 1.0.7 worker compatibility
 
-Chart `0.11.5` selects Attune `0.11.2` and its published core `1.0.9`.
+Chart `0.11.6` selects Attune `0.11.2` and its published core `1.0.9`.
 The rollout requirements below still apply; the measured `0.11.0` / core `1.0.7`
 acceptance results are historical and do not establish live `1.0.9` acceptance.
 
@@ -1219,61 +1219,90 @@ web:
 ```
 
 
-## Provision Kubernetes-bound manager database logins
+## Configure action and sensor manager pools
 
-Use this opt-in profile with application images containing the matching
-manager database migrations and binaries. The platform still schedules
-and serves workloads through the Attune API. Each enabled manager receives
-one restricted PostgreSQL identity for its enrolled process.
+Attune 0.11.2 supports API-managed action and sensor pools. Both modes use
+`--api-manager`, HTTPS API enrollment, and Bubblewrap in the manager runtime
+image. Use `managerPools.pools` to choose a mode for each pool:
 
-See [manager-database-values.yaml](ci/manager-database-values.yaml) for the
-setting names. Use an HTTPS API endpoint and a PostgreSQL endpoint that
-serves trusted TLS. Require SCRAM for the manager roles in PostgreSQL's
-host authentication configuration. The manager PostgreSQL URL contains
-connection settings only. Mount a custom database CA under `/var/run/attune-postgres/ca.crt`
-by setting `managerDatabase.caSecret`. Its Secret has the key `ca.crt`.
-Install the API trust roots in the manager image if needed. Supply one
-chart-compatible runtime image with Bubblewrap per pool. Ensure the chosen
-container security context and runtime permit its sandbox. Sensor pools
-default to the API origin's secure `/ws` endpoint for rule notifications.
-Set the pool's `notifierWsUrl` to the full `wss://` URL when the notifier
-uses a separate route. The connection budget allows two PostgreSQL
-connections per restricted manager during rotation and one additional
-reconciliation connection per supervisor replica.
+```yaml
+managerPools:
+  apiUrl: https://attune.example.com
+  pools:
+    - role: action
+      name: build
+      mode: apiOnly
+      image: registry.example.com/build-runtime:1
+      enrollmentSecret: attune-build-enrollment
+      enrollmentDigest: "<lowercase SHA-256 of the pool credential>"
+    - role: sensor
+      name: observe
+      mode: managedPostgres
+      image: registry.example.com/sensor-runtime:1
+      enrollmentSecret: attune-observe-enrollment
+      enrollmentDigest: "<lowercase SHA-256 of the pool credential>"
+```
 
-- Set `managerDatabase.loginPrefix` to a role prefix unique within the
-  PostgreSQL cluster, and `apiDatabaseRole` to the role the API uses.
-- Supply an admin Secret with the key `pg_service.conf` and a service
-  named `attune-manager-provision`. Set `host`, `port`, `dbname`, `user`,
-  `password`, and verified TLS settings in that service. The Helm Job waits for the credential migration and then uses this Secret to create the installation roles and install
-  the guarded operations. The Job's administrator must be able to install
-  grants and change ownership of the functions created by migration.
-- Supply a separate supervisor Secret with keys `password` and `url`. The
-  Job creates the `<loginPrefix>_supervisor` login from the password when
-  absent. The supervisor mounts only its TLS-verified connection URL.
-  Rotate this installation credential in PostgreSQL and the Secret
-  together, then restart the supervisor to load it.
-- Supply each pool's enrollment Secret with key `key` and the corresponding
-  SHA-256 digest in `enrollmentDigest`. Action pools also require a stable
-  `log-key` in the Secret and a working RWO storage class for the custody
-  spool. Use separate action pools with separate Secrets for per-slot
-  custody keys. The action manager creates a private custody directory
-  inside its claim. The chart projects each pool's Pod token with the
-  release audience.
-- Set `managerDatabase.egress` to the site's Kubernetes egress rules when
-  the chart should create a NetworkPolicy. Include DNS, the configured API
-  and PostgreSQL endpoints, and any egress required by workloads.
-  Keep Pod and ServiceAccount creation in this namespace under trusted
-  operators. The API receives TokenReview and namespaced Pod reads. The
-  supervisor receives Pod reads. Manager ServiceAccounts receive a
-  projected audience-specific token and have no Kubernetes API grants.
+`apiOnly` is the default for each entry and sends all platform operations through
+Attune's API. `managedPostgres` adds a Pod-bound PostgreSQL login for scoped
+session inspection and withdrawal. Action execution, sensors, and file transfers
+continue to use the API in both modes. Only `managedPostgres` pools enable the
+Supervisor credential reconciler and require the shared `managerDatabase`
+settings shown in [the mixed-mode fixture](ci/manager-database-values.yaml).
 
-The agent readiness probe checks the freshness of a local restricted
-PostgreSQL health signal. API-backed work can continue when this connection
-is temporarily unavailable. The chart applies the provisioning Job alongside
-the manager Pods so `helm --wait` can observe manager readiness after the
-Job installs database permissions.
+Supply each pool's existing Secret with its enrollment credential at `key` and
+set the matching `enrollmentDigest`. Use separate credentials per pool. Action
+pools also require a stable `log-key` for encrypted log custody and a storage
+class that supports the per-Pod RWO spool. Set `spoolStorageClass` if the cluster
+default is unsuitable. Pack and runtime caches use `storage.local` on both modes,
+including per-Pod RWO ephemeral claims when configured. These credential and
+custody paths are separate from the workload's packs, runtimes, and scratch.
 
-For rollback, set each restricted pool's `replicas` to zero while the
-credential task remains enabled. After the supervisor retires the existing
-SQL logins, disable the profile and remove its provisioning credentials.
+Choose a runtime image that includes Bubblewrap and trusts the API's HTTPS
+endpoint. Set a node-approved `containerSecurityContext.seccompProfile` where
+necessary for unprivileged namespaces. Sensor pools default to the API origin's
+secure `/ws` endpoint for rule notifications. Use `notifierWsUrl` for a separate
+secure route.
+
+Set each pool's `egress` to its complete list of Kubernetes NetworkPolicy rules
+if the chart should own that policy. Allow DNS, the internal API Service health
+check, the configured HTTPS API, any sensor notifier route, and the destinations
+required by workloads. Reserve PostgreSQL egress for pools explicitly using
+`managedPostgres`. When `egress` is omitted, supply the corresponding policy
+through the cluster. Verify that other policies do not grant wider access.
+
+Existing `actionWorkers` and `sensorWorkers` can run alongside the manager pools
+for migration. Drain and remove those pools, then set both lists to `[]` when all
+work should go through managed agents. For rollout checks, see the [API-only
+manager cutover guide](https://github.com/attune-system/attune/blob/v0.11.2/docs/deployment/api-only-managers.md#first-party-chart-and-installer-cutover).
+
+### Provision managed PostgreSQL credentials
+
+- Set `managerDatabase.postgresUrl` to a credential-free PostgreSQL URL with
+  `sslmode=verify-full`. Require SCRAM for the manager roles. Set `caSecret`
+  to mount `ca.crt` under `/var/run/attune-postgres` if the database uses a
+  custom CA. Set `loginPrefix` to a role prefix unique within the PostgreSQL
+  cluster and `apiDatabaseRole` to the API's existing PostgreSQL role.
+- Supply `adminSecret` with the `pg_service.conf` key defining the
+  `attune-manager-provision` service. The Job waits for the database credential
+  migration, then provisions roles and guarded operations using that service.
+  The administrator must be able to install grants and change function ownership.
+- Supply a separate `supervisorSecret` with `password` and `url` keys. The Job
+  creates the `<loginPrefix>_supervisor` login from the password when absent.
+  The Supervisor mounts only the verified TLS connection URL. Rotate this
+  installation credential in PostgreSQL and the Secret together, then restart
+  the Supervisor to load it.
+- Keep Pod and ServiceAccount creation in the namespace under trusted operators.
+  The API uses TokenReview and namespaced Pod reads. The Supervisor uses Pod
+  reads. The chart projects an audience-specific token only for the database
+  pools. Those pool ServiceAccounts have no Kubernetes API grants.
+
+The connection budget allows two PostgreSQL connections per managed PostgreSQL
+replica during rotation, and one reconciler connection per Supervisor replica.
+The managed PostgreSQL readiness probe checks the local credential health
+signal. API-backed work can continue during a database probe failure.
+
+To retire a pool or switch it to API-only, first set its `replicas` to zero
+while it is still in `managedPostgres` mode. After the Supervisor retires its
+existing logins, remove the pool or switch its mode. Remove the database
+provisioning credentials after the last managed PostgreSQL pool is retired.
