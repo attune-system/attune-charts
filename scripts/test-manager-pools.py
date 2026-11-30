@@ -121,6 +121,27 @@ class ManagerPoolTests(unittest.TestCase):
         self.assertEqual(policy_ports[action['metadata']['name']], [443])
         self.assertEqual(policy_ports[sensor['metadata']['name']], [443, 5432])
 
+    def test_provisioning_uses_verified_tls_for_each_database_connection(self):
+        documents = self.render(FIXTURE)
+        job = next(d for d in documents if d['kind'] == 'Job' and 'manager-db' in d['metadata']['name'])
+        provisioner = job['spec']['template']['spec']['containers'][0]
+        script = provisioner['args'][0]
+        subprocess.run(['sh', '-n'], input=script, text=True, check=True)
+        with tempfile.TemporaryDirectory(prefix='attune-test-psql-') as directory:
+            psql = Path(directory) / 'psql'
+            psql.write_text("#!/bin/sh\nprintf '%s\\n' \"$1\" \"$2\" >> \"$PSQL_CALLS\"\nprintf 't\\n'\n")
+            psql.chmod(0o755)
+            log = Path(directory) / 'calls'
+            subprocess.run(
+                ['env', f'PATH={directory}:/usr/bin:/bin', f'PSQL_CALLS={log}', 'sh', '-ec', script],
+                check=True,
+                capture_output=True,
+                text=True,
+                timeout=5,
+            )
+            conninfo = '--dbname=service=attune-manager-provision sslmode=verify-full gssencmode=disable'
+            self.assertEqual(log.read_text().splitlines(), ['-X', conninfo] * 4)
+
     def test_managed_postgres_rotation_uses_database_budget(self):
         values = copy.deepcopy(FIXTURE)
         values['managerPools']['pools'][0]['mode'] = 'managedPostgres'

@@ -89,10 +89,13 @@ spec:
             - |
               export PGCONNECT_TIMEOUT=5
               export PGOPTIONS="-c search_path=$APP_SCHEMA"
-              until psql -X -Atq -c 'SELECT to_regclass(current_schema() || $q$.manager_db_credential$q$) IS NOT NULL' | grep -qx t; do
+              psql_verified() {
+                psql -X --dbname='service=attune-manager-provision sslmode=verify-full gssencmode=disable' "$@"
+              }
+              until psql_verified -Atq -c 'SELECT to_regclass(current_schema() || $q$.manager_db_credential$q$) IS NOT NULL' | grep -qx t; do
                 sleep 2
               done
-              psql -X -q -v ON_ERROR_STOP=1 -v prefix="$LOGIN_PREFIX" -v caller="$CALLER_ROLE" <<'SQL'
+              psql_verified -q -v ON_ERROR_STOP=1 -v prefix="$LOGIN_PREFIX" -v caller="$CALLER_ROLE" <<'SQL'
               \getenv caller_password CALLER_PASSWORD
               SELECT format('CREATE ROLE %I NOLOGIN', :'prefix' || suffix)
               FROM (VALUES ('_operations'), ('_action'), ('_sensor')) AS roles(suffix)
@@ -105,16 +108,15 @@ spec:
               WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'caller')
               \gexec
               SQL
-              psql -X -q -v app_schema="$APP_SCHEMA" -v operation_owner="${LOGIN_PREFIX}_operations" \
+              psql_verified -q -v app_schema="$APP_SCHEMA" -v operation_owner="${LOGIN_PREFIX}_operations" \
                 -v action_group="${LOGIN_PREFIX}_action" -v sensor_group="${LOGIN_PREFIX}_sensor" \
                 -f /opt/attune/role-sql/provision.sql >/dev/null
-              psql -X -q -v app_schema="$APP_SCHEMA" -v login_prefix="$LOGIN_PREFIX" \
+              psql_verified -q -v app_schema="$APP_SCHEMA" -v login_prefix="$LOGIN_PREFIX" \
                 -v action_group="${LOGIN_PREFIX}_action" -v sensor_group="${LOGIN_PREFIX}_sensor" \
                 -v retirement_owner="${LOGIN_PREFIX}_provisioner" -v retirement_caller="$CALLER_ROLE" \
                 -v api_role="$API_DATABASE_ROLE" -v database="$DATABASE_NAME" \
                 -f /opt/attune/role-sql/provision-retirement.sql >/dev/null
           env:
-            - {name: PGSERVICE, value: attune-manager-provision}
             - {name: PGSERVICEFILE, value: /var/run/attune-admin/pg_service.conf}
             - name: CALLER_PASSWORD
               valueFrom:

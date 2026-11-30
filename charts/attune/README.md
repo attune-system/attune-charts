@@ -1286,6 +1286,9 @@ manager cutover guide](https://github.com/attune-system/attune/blob/v0.11.2/docs
 - Supply `adminSecret` with the `pg_service.conf` key defining the
   `attune-manager-provision` service. The Job waits for the database credential
   migration, then provisions roles and guarded operations using that service.
+  All provisioning connections enforce `sslmode=verify-full`. Use a database
+  hostname that matches its certificate and configure `sslrootcert` in the
+  service file if the administrator connection needs a custom trust root.
   The administrator must be able to install grants and change function ownership.
 - Supply a separate `supervisorSecret` with `password` and `url` keys. The Job
   creates the `<loginPrefix>_supervisor` login from the password when absent.
@@ -1304,5 +1307,9 @@ signal. API-backed work can continue during a database probe failure.
 
 To retire a pool or switch it to API-only, first set its `replicas` to zero
 while it is still in `managedPostgres` mode. After the Supervisor retires its
-existing logins, remove the pool or switch its mode. Remove the database
-provisioning credentials after the last managed PostgreSQL pool is retired.
+existing logins and drains their sessions, remove the pool or switch its mode.
+When retiring the last managed PostgreSQL pool, verify there are no active
+managed logins, then have the DBA disable the dedicated `<loginPrefix>_supervisor`
+login and terminate its remaining sessions before removing the chart's database
+provisioning configuration or rolling back to a chart without managed mode.
+Helm resource removal leaves PostgreSQL roles and grants in place.
