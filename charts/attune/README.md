@@ -11,7 +11,7 @@ This chart installs the Attune platform, including these components:
 The chart defaults target a small single-node k3s cluster. All platform
 Deployments use one replica, and shared claims use `ReadWriteOnce`.
 
-Chart `0.11.7` targets Attune `0.11.3` and core pack `1.0.10`, using the
+Chart `0.11.8` targets Attune `0.11.3` and core pack `1.0.10`, using the
 independently versioned `core-1.0.10` init-packs image. Defaults pin the published
 AMD64/ARM64 image indexes from release commit
 `0c1af343d8a11e3a992511109f7c21135eb41995`, including the compatible injected
