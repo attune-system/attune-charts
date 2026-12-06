@@ -5,7 +5,7 @@ publishes charts for the Attune platform and its public sites.
 
 | Chart | Version | Purpose |
 | --- | --- | --- |
-| `attune` | `0.11.6` | Attune services, workers, PostgreSQL, and RabbitMQ |
+| `attune` | `0.11.7` | Attune services, workers, PostgreSQL, and RabbitMQ |
 | `attune-site` | `0.1.7` | `attunedev.org` and its inquiry form |
 | `attune-docs-site` | `0.1.6` | `docs.attunedev.org` |
 
@@ -37,10 +37,10 @@ https://github.com/attune-system/attune-charts.git
 
 ## Install a chart
 
-Chart `0.11.6` targets Attune `0.11.2` and the independently pinned core pack
-`1.0.9`. Defaults select published, immutable multiarch `0.11.2` service and
-injected-agent images, plus the independently versioned `core-1.0.9` init-packs
-image. See the [published image provenance](docs/published-images-0.11.2.json) and
+Chart `0.11.7` targets Attune `0.11.3` and the independently pinned core pack
+`1.0.10`. Defaults select published, immutable multiarch `0.11.3` service and
+injected-agent images, plus the independently versioned `core-1.0.10` init-packs
+image. See the [published image provenance](docs/published-images-0.11.3.json) and
 [worker compatibility and staged rollout](charts/attune/README.md#native-core-107-worker-compatibility)
 requirements. Supply an existing registrar-authorized deployment token in the Secret
 selected by `corePack.deploymentTokenSecret` and `corePack.deploymentTokenKey`.
@@ -79,7 +79,7 @@ This mode creates `attune-setup/namespace.yaml`, `secrets.yaml`,
 commands in order. Install the CloudNativePG operator before applying the
 generated `postgresql.yaml`.
 
-Chart `0.11.6` targets Attune `0.11.2` without the TimescaleDB dependency.
+Chart `0.11.7` targets Attune `0.11.3` without the TimescaleDB dependency.
 Use it for fresh native PostgreSQL installations. Upgrades refuse a database
 with the TimescaleDB extension before provisioning, migrations, or StatefulSet
 changes. Converting populated TimescaleDB installations is not supported.
@@ -255,7 +255,7 @@ helm upgrade --install attune attune/attune \
   --timeout 20m
 ```
 
-The platform chart pulls Attune `0.11.2` images from
+The platform chart pulls Attune `0.11.3` images from
 `ghcr.io/attune-system/attune`. Apply the generated namespace, Secret, and
 optional CloudNativePG manifests before installation. The chart does not accept
 credentials through Helm values.
