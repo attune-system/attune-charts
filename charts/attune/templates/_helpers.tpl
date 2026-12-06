@@ -450,3 +450,29 @@ securityContext:
     items: [{key: ca.crt, path: ca.crt}]
 {{- end -}}
 {{- end -}}
+
+{{- define "attune.bubblewrapPod" -}}
+{{- if .pool.bubblewrapProfiles -}}
+{{- $sandbox := list -}}
+{{- range $entry := .pool.env -}}
+  {{- if eq $entry.name "ATTUNE_WORKLOAD_SANDBOX" -}}
+    {{- $sandbox = append $sandbox ($entry.value | default "") -}}
+  {{- end -}}
+{{- end -}}
+{{- if or (not .root.Values.workloadSecurity.enabled) (empty .pool.nodeSelector)
+    (not (deepEqual $sandbox (list "bubblewrap"))) -}}
+{{- fail "bubblewrapProfiles requires workloadSecurity, a nodeSelector and exactly one ATTUNE_WORKLOAD_SANDBOX=bubblewrap entry" -}}
+{{- end -}}
+hostUsers: false
+{{- end -}}
+{{- end -}}
+
+{{- define "attune.workerContainerOverride" -}}
+{{- $override := deepCopy (.containerSecurityContext | default dict) -}}
+{{- with .bubblewrapProfiles -}}
+{{- $_ := set $override "procMount" "Unmasked" -}}
+{{- $_ := set $override "appArmorProfile" (dict "type" "Localhost" "localhostProfile" .appArmor) -}}
+{{- $_ := set $override "seccompProfile" (dict "type" "Localhost" "localhostProfile" .seccomp) -}}
+{{- end -}}
+{{- toYaml $override -}}
+{{- end -}}
