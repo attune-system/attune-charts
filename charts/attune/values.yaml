@@ -6,7 +6,7 @@ global:
   imageNamespace: attune-system
   # Stable platform release. Per-image tags or digests can override this value;
   # the init-packs image is versioned independently below.
-  imageTag: "0.11.3"
+  imageTag: "0.11.4"
   imagePullSecrets: []
 
 # Secure workload defaults satisfy Kubernetes Pod Security Admission's
@@ -244,58 +244,58 @@ sharedStorage:
     storageClassName: ""
 
 images:
-  # Published 0.11.3 platform multiarch indexes; digests take precedence over tags.
-  # Platform provenance: docs/published-images-0.11.3.json. NOT corePack.digest.
+  # Published 0.11.4 platform multiarch indexes; digests take precedence over tags.
+  # Platform provenance: docs/published-images-0.11.4.json. NOT corePack.digest.
   api:
     repository: attune/api
-    digest: "sha256:222f7e6bbecffc7ae06768c63429481a89299123aa30bf30ab0bd5a41df6f5a6"
+    digest: "sha256:b359c2e33aabf632a840400f0f86400db8368a0d889ed42e5474fcdb71214d8a"
     tag: ""
     pullPolicy: IfNotPresent
   executor:
     repository: attune/executor
-    digest: "sha256:a56ca471194bb032aa30dc55ffbf763b782edf6aa57f3030e61418d45df3ff5a"
+    digest: "sha256:ebee6548e49bfda860be16794929514bcadc62572d76cc9997282bde28a05a21"
     tag: ""
     pullPolicy: IfNotPresent
   notifier:
     repository: attune/notifier
-    digest: "sha256:055b076eef56f7c1784caae7cdb806411c664544d9caba78042678dad040274d"
+    digest: "sha256:d370016b00db5a03be06209fac89159c72430081c5072d474cb81b1fc0ad82aa"
     tag: ""
     pullPolicy: IfNotPresent
   supervisor:
     repository: attune/supervisor
-    digest: "sha256:8784c9ea9b3578b305163877b1823428538150671ee9476d6b4f9ef0d510496c"
+    digest: "sha256:e568ac0e7de653c2946e312da24361b502829799beb2e1941cb6cba4e78a9f36"
     tag: ""
     pullPolicy: IfNotPresent
   mcp:
     repository: attune/agent
-    digest: "sha256:6bb024991ffe5a34162b3b9da0f61b2af1b2c3d26f8c2c3d4b76ccd3984990bc"
+    digest: "sha256:715ee2043d513449fdbd8b252687e09b6d0540a0fed74582a63c3c2f383f30c1"
     tag: ""
     pullPolicy: IfNotPresent
   web:
     repository: attune/web
-    digest: "sha256:78103a5276cfc0b55a6de1096d105efdf04c5d28725adf63efd634ffdffd1da5"
+    digest: "sha256:8ab6ca1314bcacb2be6420d19b07c2b3cbb21356068a44b7f5211407bad28f18"
     tag: ""
     pullPolicy: IfNotPresent
   migrations:
     repository: attune/migrations
-    digest: "sha256:a9d51b4a28ed0622696b9b31f24454c60ed1208804071913aa8cccc5f1b379f9"
+    digest: "sha256:9718fc2b5a3ca18f1289e3e67b09e9ec8cae866e426807fe1f4dafedd2d1b923"
     tag: ""
     pullPolicy: IfNotPresent
   initUser:
     repository: attune/init-user
-    digest: "sha256:7f3387fa0fdace7acd1078e9f29c20c4d25d9f27adb44f95c395105a7a1f96a4"
+    digest: "sha256:a11dd718699ceadc3aa1177f4e0caee097ab38cf594d94173cbe10e2e62ed789"
     tag: ""
     pullPolicy: IfNotPresent
   initPacks:
     repository: attune/init-packs
-    digest: "sha256:18fbfb9894d69007b118391a85c1c8131bde2172951af34d6b3c762ba69f9bcf"
-    tag: "core-1.0.10"
+    digest: "sha256:09b63433708fa49eb25695a9e11f853880b23c4571b58001e09774463a5ab66f"
+    tag: "core-1.0.11"
     pullPolicy: IfNotPresent
-  # Compatible 0.11.3 agent injected into all pools; runtime image is separate.
+  # Compatible 0.11.4 agent injected into all pools; runtime image is separate.
   # See README for old-core-first rollout/drainage requirements.
   agent:
     repository: attune/agent
-    digest: "sha256:6bb024991ffe5a34162b3b9da0f61b2af1b2c3d26f8c2c3d4b76ccd3984990bc"
+    digest: "sha256:715ee2043d513449fdbd8b252687e09b6d0540a0fed74582a63c3c2f383f30c1"
     tag: ""
     pullPolicy: IfNotPresent
 
@@ -304,10 +304,10 @@ corePack:
   # Empty secret name uses security.existingSecret/the chart security secret.
   deploymentTokenSecret: ""
   deploymentTokenKey: ATTUNE_BOOTSTRAP_TOKEN
-  version: "1.0.10"
-  # Published 0.11.3 canonical core 1.0.10 archive, including both native arches.
+  version: "1.0.11"
+  # Published 0.11.4 canonical core 1.0.11 archive, including both native arches.
   # Separate from OCI image/source-upload digests; see published provenance.
-  digest: "d7bcf129b1d0feb9a34cdd880d4dc5571c82b31b7e5cb031b5f1e89dc95a2d6d"
+  digest: "0f2b27c08b20d1e63c612ecdf6d35edc19f16a60427d5e6e3f9c423fb9a8edd2"
   # Both storage modes use API admission. Optional upgrades use a normal Job;
   # required upgrades use a post-upgrade hook after target API Pods are ready.
   requiredOnUpgrade: false

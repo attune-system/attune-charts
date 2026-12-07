@@ -144,7 +144,7 @@ class ImageIntegration(unittest.TestCase):
         subprocess.run(['docker', 'pull', image], check=True, capture_output=True)
         info = subprocess.check_output(['docker', 'run', '--rm', '--entrypoint', c['command'][0],
                                         image, '--info', '--local'], text=True)
-        provenance = json.loads((ROOT / 'docs/published-images-0.11.3.json').read_text())
+        provenance = json.loads((ROOT / 'docs/published-images-0.11.4.json').read_text())
         self.assertEqual(json.loads(info)['git_sha'], provenance['source_revision'])
         with socket.socket() as sock:
             sock.bind(('127.0.0.1', 0))
