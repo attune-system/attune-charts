@@ -11,7 +11,7 @@ This chart installs the Attune platform, including these components:
 The chart defaults target a small single-node k3s cluster. All platform
 Deployments use one replica, and shared claims use `ReadWriteOnce`.
 
-Chart `0.11.7` targets Attune `0.11.3` and core pack `1.0.10`, using the
+Chart `0.11.8` targets Attune `0.11.3` and core pack `1.0.10`, using the
 independently versioned `core-1.0.10` init-packs image. Defaults pin the published
 AMD64/ARM64 image indexes from release commit
 `0c1af343d8a11e3a992511109f7c21135eb41995`, including the compatible injected
@@ -1313,3 +1313,60 @@ managed logins, then have the DBA disable the dedicated `<loginPrefix>_superviso
 login and terminate its remaining sessions before removing the chart's database
 provisioning configuration or rolling back to a chart without managed mode.
 Helm resource removal leaves PostgreSQL roles and grants in place.
+
+### Operator-staged recorded admission
+
+For an existing database provisioned for recorded rule admission, set
+`recordedAdmission.enabled`. This profile is for an offline-provisioned
+installation. It omits the chart's PostgreSQL service credential provisioning,
+migration, initial user and core pack jobs. PostgreSQL, RabbitMQ, storage, the
+API and notifier Services, and ingress remain configured through their usual
+values. The profile cannot be combined with manager pools or a storage/database
+cutover.
+
+```yaml
+api:
+  replicaCount: 2
+executor:
+  nodeSelector:
+    kubernetes.io/hostname: executor-node
+recordedAdmission:
+  enabled: true
+  quiesced: true
+  sharedSecret: attune-runtime-common
+  api: [cohort-api-a, cohort-api-b]
+  executor: [cohort-executor]
+  notifier: [cohort-notifier]
+  supervisor: [cohort-supervisor]
+  actionWorkers:
+    full: [cohort-worker]
+  sensorWorkers:
+    default: [cohort-sensor]
+```
+
+The lists assign distinct existing immutable Secrets to the configured process
+slots. Use the declared worker and sensor pool names as keys. Every slot
+requires `database-url` for its dedicated PostgreSQL login. Each API, executor,
+notifier and action worker Secret also requires `identity.json` with the staged
+`snapshot`, `instance`, and `boot`. The entrypoint receives a read-only,
+service-owned 0600 copy. Only the init container mounts the Secret projection.
+The common runtime Secret must contain only shared runtime settings such as MQ,
+signing, encryption and storage settings. Keep database, DBA, migration and
+rollout operator credentials out of it. Existing worker sandbox and node options
+are rendered on the corresponding StatefulSets. For Bubblewrap on nodes with
+installed profiles, set the pool's `bubblewrapProfiles.appArmor` and
+`bubblewrapProfiles.seccomp`, its node selector, and
+`ATTUNE_WORKLOAD_SANDBOX=bubblewrap`. The chart sets private pod users and the
+required proc mount. Set `sensorWorkers[].apiUrl`
+to preserve a sensor's existing HTTPS ingress override.
+
+Scale the old database-using Deployments to zero and wait for their Pods to
+exit before enabling the profile. The first profile revision should be
+quiesced. Stage and bind all expected boots offline before setting
+`quiesced: false`. The one-Pod StatefulSets use OnDelete updates. A killed or
+restarted process cannot renew the previous process's boot. Stage an entirely
+new cohort with new reporter logins and Secrets before resuming after a restart.
+Avoid force deletion and automatic Helm rollback across the ownership transition.
+Follow Attune's
+[recorded rule rollout runbook](https://github.com/attune-system/attune/blob/main/docs/deployment/recorded-rule-admission-rollout.md)
+for database preparation, replacement and verification.

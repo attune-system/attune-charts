@@ -1,4 +1,4 @@
-{{- if ne .Values.database.postgresql.majorUpgradeStage "cutover" }}
+{{- if and (not .Values.recordedAdmission.enabled) (ne .Values.database.postgresql.majorUpgradeStage "cutover") }}
 apiVersion: batch/v1
 kind: Job
 metadata:

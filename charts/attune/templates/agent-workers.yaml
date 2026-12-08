@@ -1,33 +1,35 @@
-{{- range .Values.actionWorkers }}
+{{- define "attune.workerDeployment" -}}
+{{- $root := .root -}}
+{{- with .pool -}}
 {{- $poolName := .name | lower | replace "_" "-" -}}
 {{- $component := printf "action-worker-%s" $poolName | trunc 63 | trimSuffix "-" -}}
-{{- $resourceName := printf "%s-%s" (include "attune.fullname" $) $component | trunc 63 | trimSuffix "-" -}}
----
+{{- $resourceName := printf "%s-%s" (include "attune.fullname" $root) $component | trunc 63 | trimSuffix "-" -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: {{ $resourceName | quote }}
   labels:
-    {{- include "attune.labels" $ | nindent 4 }}
+    {{- include "attune.labels" $root | nindent 4 }}
     app.kubernetes.io/component: {{ $component | quote }}
 spec:
-  replicas: {{ ternary 0 (int (.replicas | default 1)) (eq (include "attune.postgresqlMajorCutover" $) "true") }}
+  replicas: {{ ternary 0 (int (.replicas | default 1)) (eq (include "attune.postgresqlMajorCutover" $root) "true") }}
   selector:
     matchLabels:
-      {{- include "attune.selectorLabels" $ | nindent 6 }}
+      {{- include "attune.selectorLabels" $root | nindent 6 }}
       app.kubernetes.io/component: {{ $component | quote }}
   template:
     metadata:
       labels:
-        {{- include "attune.selectorLabels" $ | nindent 8 }}
+        {{- include "attune.selectorLabels" $root | nindent 8 }}
         app.kubernetes.io/component: {{ $component | quote }}
       annotations:
-        attune.dev/release-revision: {{ $.Release.Revision | quote }}
+        attune.dev/release-revision: {{ $root.Release.Revision | quote }}
     spec:
-      {{- include "attune.workerPodSecurityContext" (dict "root" $ "worker" .) | nindent 6 }}
-      {{- if $.Values.global.imagePullSecrets }}
+      {{- include "attune.bubblewrapPod" (dict "root" $root "pool" .) | nindent 6 }}
+      {{- include "attune.workerPodSecurityContext" (dict "root" $root "worker" .) | nindent 6 }}
+      {{- if $root.Values.global.imagePullSecrets }}
       imagePullSecrets:
-        {{- toYaml $.Values.global.imagePullSecrets | nindent 8 }}
+        {{- toYaml $root.Values.global.imagePullSecrets | nindent 8 }}
       {{- end }}
       {{- if .runtimeClassName }}
       runtimeClassName: {{ .runtimeClassName | quote }}
@@ -47,9 +49,9 @@ spec:
       {{- end }}
       initContainers:
         - name: init-agent
-          image: {{ include "attune.image" (dict "root" $ "image" $.Values.images.agent) | quote }}
-          imagePullPolicy: {{ $.Values.images.agent.pullPolicy | quote }}
-          {{- include "attune.containerSecurityContext" (dict "root" $ "identity" "helper") | nindent 10 }}
+          image: {{ include "attune.image" (dict "root" $root "image" $root.Values.images.agent) | quote }}
+          imagePullPolicy: {{ $root.Values.images.agent.pullPolicy | quote }}
+          {{- include "attune.containerSecurityContext" (dict "root" $root "identity" "helper") | nindent 10 }}
           command: ["/bin/sh", "-ec"]
           args:
             - |
@@ -66,7 +68,7 @@ spec:
               mountPath: /opt/attune/agent
         - name: wait-for-schema
           image: postgres:18-alpine
-          {{- include "attune.containerSecurityContext" (dict "root" $ "identity" "postgres") | nindent 10 }}
+          {{- include "attune.containerSecurityContext" (dict "root" $root "identity" "postgres") | nindent 10 }}
           command: ["/bin/sh", "-ec"]
           args:
             - |
@@ -75,25 +77,25 @@ spec:
                 sleep 2;
               done
           env:
-            {{- include "attune.databaseCredentialEnvironment" $ | nindent 12 }}
-        {{- include "attune.waitForApiPlatform" $ | nindent 8 }}
-        {{- if and $.Values.rabbitmq.enabled $.Values.rabbitmq.provisioning.enabled }}
-        {{- include "attune.waitForRabbitmqCredentials" $ | nindent 8 }}
+            {{- include "attune.databaseCredentialEnvironment" $root | nindent 12 }}
+        {{- include "attune.waitForApiPlatform" $root | nindent 8 }}
+        {{- if and $root.Values.rabbitmq.enabled $root.Values.rabbitmq.provisioning.enabled }}
+        {{- include "attune.waitForRabbitmqCredentials" $root | nindent 8 }}
         {{- else }}
-        {{- include "attune.waitForRabbitmqPort" $ | nindent 8 }}
+        {{- include "attune.waitForRabbitmqPort" $root | nindent 8 }}
         {{- end }}
       containers:
         - name: worker
           image: {{ .image | quote }}
           imagePullPolicy: {{ .imagePullPolicy | default "IfNotPresent" | quote }}
-          {{- include "attune.containerSecurityContext" (dict "root" $ "identity" "worker" "override" (.containerSecurityContext | default dict)) | nindent 10 }}
+          {{- include "attune.containerSecurityContext" (dict "root" $root "identity" "worker" "override" (include "attune.workerContainerOverride" . | fromYaml)) | nindent 10 }}
           command: ["/opt/attune/agent/attune-agent"]
           env:
-            {{- include "attune.secretEnvironment" (dict "root" $ "keys" (list "ATTUNE__DATABASE__URL" "ATTUNE__MESSAGE_QUEUE__URL" "ATTUNE__SECURITY__JWT_SECRET" "ATTUNE__SECURITY__ENCRYPTION_KEY")) | nindent 12 }}
+            {{- include "attune.secretEnvironment" (dict "root" $root "keys" (list "ATTUNE__DATABASE__URL" "ATTUNE__MESSAGE_QUEUE__URL" "ATTUNE__SECURITY__JWT_SECRET" "ATTUNE__SECURITY__ENCRYPTION_KEY")) | nindent 12 }}
             - name: ATTUNE_CONFIG
               value: /opt/attune/config.yaml
             - name: ATTUNE__DATABASE__SCHEMA
-              value: {{ $.Values.database.schema | quote }}
+              value: {{ $root.Values.database.schema | quote }}
             - name: ATTUNE__DATABASE__MAX_CONNECTIONS
               value: {{ .maxDatabaseConnections | default 5 | quote }}
             - name: ATTUNE_WORKER_TYPE
@@ -103,7 +105,7 @@ spec:
                 fieldRef:
                   fieldPath: metadata.name
             - name: ATTUNE_API_URL
-              value: {{ printf "http://%s:%v" (include "attune.apiServiceName" $) $.Values.api.service.port | quote }}
+              value: {{ printf "http://%s:%v" (include "attune.apiServiceName" $root) $root.Values.api.service.port | quote }}
             - name: RUST_LOG
               value: {{ .logLevel | default "info" | quote }}
             {{- if .passthroughEnv }}
@@ -128,7 +130,7 @@ spec:
               subPath: config.yaml
             - name: packs
               mountPath: /opt/attune/packs
-              {{- if ne $.Values.storage.mode "object" }}
+              {{- if ne $root.Values.storage.mode "object" }}
               readOnly: true
               {{- end }}
             - name: runtime-envs
@@ -140,60 +142,68 @@ spec:
           emptyDir: {}
         - name: config
           configMap:
-            name: {{ printf "%s-config" (include "attune.fullname" $) | quote }}
+            name: {{ printf "%s-config" (include "attune.fullname" $root) | quote }}
         - name: packs
-          {{- if eq $.Values.storage.mode "object" }}
-          {{- include "attune.localCacheVolume" (dict "root" $ "volume" $.Values.storage.local.packs) | nindent 10 }}
+          {{- if eq $root.Values.storage.mode "object" }}
+          {{- include "attune.localCacheVolume" (dict "root" $root "volume" $root.Values.storage.local.packs) | nindent 10 }}
           {{- else }}
           persistentVolumeClaim:
-            claimName: {{ printf "%s-packs" (include "attune.fullname" $) | quote }}
+            claimName: {{ printf "%s-packs" (include "attune.fullname" $root) | quote }}
           {{- end }}
         - name: runtime-envs
-          {{- if eq $.Values.storage.mode "object" }}
-          {{- include "attune.localCacheVolume" (dict "root" $ "volume" $.Values.storage.local.runtimeEnvs) | nindent 10 }}
+          {{- if eq $root.Values.storage.mode "object" }}
+          {{- include "attune.localCacheVolume" (dict "root" $root "volume" $root.Values.storage.local.runtimeEnvs) | nindent 10 }}
           {{- else }}
           persistentVolumeClaim:
-            claimName: {{ printf "%s-runtime-envs" (include "attune.fullname" $) | quote }}
+            claimName: {{ printf "%s-runtime-envs" (include "attune.fullname" $root) | quote }}
           {{- end }}
         - name: artifacts
-          {{- if eq $.Values.storage.mode "object" }}
+          {{- if eq $root.Values.storage.mode "object" }}
           emptyDir:
-            sizeLimit: {{ $.Values.storage.local.artifactStaging.sizeLimit | quote }}
+            sizeLimit: {{ $root.Values.storage.local.artifactStaging.sizeLimit | quote }}
           {{- else }}
           persistentVolumeClaim:
-            claimName: {{ printf "%s-artifacts" (include "attune.fullname" $) | quote }}
+            claimName: {{ printf "%s-artifacts" (include "attune.fullname" $root) | quote }}
           {{- end }}
+{{- end -}}
+{{- end }}
+{{ range .Values.actionWorkers }}
+---
+{{ include "attune.databaseWorkloads" (dict "root" $ "base" (include "attune.workerDeployment" (dict "root" $ "pool" .)) "members" (get $.Values.recordedAdmission.actionWorkers .name) "reporter" true) }}
 {{ end }}
-{{ range .Values.sensorWorkers }}
+
+{{- define "attune.sensorDeployment" -}}
+{{- $root := .root -}}
+{{- with .pool -}}
 {{- $poolName := .name | lower | replace "_" "-" -}}
 {{- $component := printf "sensor-worker-%s" $poolName | trunc 63 | trimSuffix "-" -}}
-{{- $resourceName := printf "%s-%s" (include "attune.fullname" $) $component | trunc 63 | trimSuffix "-" -}}
----
+{{- $resourceName := printf "%s-%s" (include "attune.fullname" $root) $component | trunc 63 | trimSuffix "-" -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: {{ $resourceName | quote }}
   labels:
-    {{- include "attune.labels" $ | nindent 4 }}
+    {{- include "attune.labels" $root | nindent 4 }}
     app.kubernetes.io/component: {{ $component | quote }}
 spec:
-  replicas: {{ ternary 0 (int (.replicas | default 1)) (eq (include "attune.postgresqlMajorCutover" $) "true") }}
+  replicas: {{ ternary 0 (int (.replicas | default 1)) (eq (include "attune.postgresqlMajorCutover" $root) "true") }}
   selector:
     matchLabels:
-      {{- include "attune.selectorLabels" $ | nindent 6 }}
+      {{- include "attune.selectorLabels" $root | nindent 6 }}
       app.kubernetes.io/component: {{ $component | quote }}
   template:
     metadata:
       labels:
-        {{- include "attune.selectorLabels" $ | nindent 8 }}
+        {{- include "attune.selectorLabels" $root | nindent 8 }}
         app.kubernetes.io/component: {{ $component | quote }}
       annotations:
-        attune.dev/release-revision: {{ $.Release.Revision | quote }}
+        attune.dev/release-revision: {{ $root.Release.Revision | quote }}
     spec:
-      {{- include "attune.workerPodSecurityContext" (dict "root" $ "worker" .) | nindent 6 }}
-      {{- if $.Values.global.imagePullSecrets }}
+      {{- include "attune.bubblewrapPod" (dict "root" $root "pool" .) | nindent 6 }}
+      {{- include "attune.workerPodSecurityContext" (dict "root" $root "worker" .) | nindent 6 }}
+      {{- if $root.Values.global.imagePullSecrets }}
       imagePullSecrets:
-        {{- toYaml $.Values.global.imagePullSecrets | nindent 8 }}
+        {{- toYaml $root.Values.global.imagePullSecrets | nindent 8 }}
       {{- end }}
       {{- if .runtimeClassName }}
       runtimeClassName: {{ .runtimeClassName | quote }}
@@ -209,9 +219,9 @@ spec:
       terminationGracePeriodSeconds: {{ .stopGracePeriod | default 45 }}
       initContainers:
         - name: init-agent
-          image: {{ include "attune.image" (dict "root" $ "image" $.Values.images.agent) | quote }}
-          imagePullPolicy: {{ $.Values.images.agent.pullPolicy | quote }}
-          {{- include "attune.containerSecurityContext" (dict "root" $ "identity" "helper") | nindent 10 }}
+          image: {{ include "attune.image" (dict "root" $root "image" $root.Values.images.agent) | quote }}
+          imagePullPolicy: {{ $root.Values.images.agent.pullPolicy | quote }}
+          {{- include "attune.containerSecurityContext" (dict "root" $root "identity" "helper") | nindent 10 }}
           command: ["/bin/sh", "-ec"]
           args:
             - |
@@ -228,7 +238,7 @@ spec:
               mountPath: /opt/attune/agent
         - name: wait-for-schema
           image: postgres:18-alpine
-          {{- include "attune.containerSecurityContext" (dict "root" $ "identity" "postgres") | nindent 10 }}
+          {{- include "attune.containerSecurityContext" (dict "root" $root "identity" "postgres") | nindent 10 }}
           command: ["/bin/sh", "-ec"]
           args:
             - |
@@ -237,33 +247,33 @@ spec:
                 sleep 2;
               done
           env:
-            {{- include "attune.databaseCredentialEnvironment" $ | nindent 12 }}
-        {{- include "attune.waitForApiPlatform" $ | nindent 8 }}
-        {{- if and $.Values.rabbitmq.enabled $.Values.rabbitmq.provisioning.enabled }}
-        {{- include "attune.waitForRabbitmqCredentials" $ | nindent 8 }}
+            {{- include "attune.databaseCredentialEnvironment" $root | nindent 12 }}
+        {{- include "attune.waitForApiPlatform" $root | nindent 8 }}
+        {{- if and $root.Values.rabbitmq.enabled $root.Values.rabbitmq.provisioning.enabled }}
+        {{- include "attune.waitForRabbitmqCredentials" $root | nindent 8 }}
         {{- else }}
-        {{- include "attune.waitForRabbitmqPort" $ | nindent 8 }}
+        {{- include "attune.waitForRabbitmqPort" $root | nindent 8 }}
         {{- end }}
       containers:
         - name: sensor
           image: {{ .image | quote }}
           imagePullPolicy: {{ .imagePullPolicy | default "IfNotPresent" | quote }}
-          {{- include "attune.containerSecurityContext" (dict "root" $ "identity" "worker" "override" (.containerSecurityContext | default dict)) | nindent 10 }}
+          {{- include "attune.containerSecurityContext" (dict "root" $root "identity" "worker" "override" (include "attune.workerContainerOverride" . | fromYaml)) | nindent 10 }}
           command: ["/opt/attune/agent/attune-sensor-agent"]
           env:
-            {{- include "attune.secretEnvironment" (dict "root" $ "keys" (list "ATTUNE__DATABASE__URL" "ATTUNE__MESSAGE_QUEUE__URL" "ATTUNE__SECURITY__JWT_SECRET")) | nindent 12 }}
+            {{- include "attune.secretEnvironment" (dict "root" $root "keys" (list "ATTUNE__DATABASE__URL" "ATTUNE__MESSAGE_QUEUE__URL" "ATTUNE__SECURITY__JWT_SECRET")) | nindent 12 }}
             - name: ATTUNE_CONFIG
               value: /opt/attune/config.yaml
             - name: ATTUNE__DATABASE__SCHEMA
-              value: {{ $.Values.database.schema | quote }}
+              value: {{ $root.Values.database.schema | quote }}
             - name: ATTUNE__DATABASE__MAX_CONNECTIONS
               value: {{ .maxDatabaseConnections | default 5 | quote }}
             - name: ATTUNE__WORKER__WORKER_TYPE
               value: container
             - name: ATTUNE_API_URL
-              value: {{ printf "http://%s:%v" (include "attune.apiServiceName" $) $.Values.api.service.port | quote }}
+              value: {{ .apiUrl | default (printf "http://%s:%v" (include "attune.apiServiceName" $root) $root.Values.api.service.port) | quote }}
             - name: ATTUNE_NOTIFIER_WS_URL
-              value: {{ .notifierWsUrl | default (printf "ws://%s:%v/ws" (include "attune.notifierServiceName" $) $.Values.notifier.service.port) | quote }} # nosemgrep: javascript.lang.security.detect-insecure-websocket.detect-insecure-websocket -- Chart default is an explicit in-cluster plaintext endpoint.
+              value: {{ .notifierWsUrl | default (printf "ws://%s:%v/ws" (include "attune.notifierServiceName" $root) $root.Values.notifier.service.port) | quote }} # nosemgrep: javascript.lang.security.detect-insecure-websocket.detect-insecure-websocket -- Chart default is an explicit in-cluster plaintext endpoint.
             - name: ATTUNE__SENSOR__ALLOW_INSECURE_NOTIFIER_WS
               value: {{ .allowInsecureNotifierWs | default false | quote }}
             - name: ATTUNE_PACKS_BASE_DIR
@@ -292,12 +302,12 @@ spec:
               subPath: config.yaml
             - name: packs
               mountPath: /opt/attune/packs
-              {{- if ne $.Values.storage.mode "object" }}
+              {{- if ne $root.Values.storage.mode "object" }}
               readOnly: true
               {{- end }}
             - name: runtime-envs
               mountPath: /opt/attune/runtime_envs
-            {{- if eq $.Values.storage.mode "object" }}
+            {{- if eq $root.Values.storage.mode "object" }}
             - name: artifacts
               mountPath: /opt/attune/artifacts
             {{- end }}
@@ -306,24 +316,29 @@ spec:
           emptyDir: {}
         - name: config
           configMap:
-            name: {{ printf "%s-config" (include "attune.fullname" $) | quote }}
+            name: {{ printf "%s-config" (include "attune.fullname" $root) | quote }}
         - name: packs
-          {{- if eq $.Values.storage.mode "object" }}
-          {{- include "attune.localCacheVolume" (dict "root" $ "volume" $.Values.storage.local.packs) | nindent 10 }}
+          {{- if eq $root.Values.storage.mode "object" }}
+          {{- include "attune.localCacheVolume" (dict "root" $root "volume" $root.Values.storage.local.packs) | nindent 10 }}
           {{- else }}
           persistentVolumeClaim:
-            claimName: {{ printf "%s-packs" (include "attune.fullname" $) | quote }}
+            claimName: {{ printf "%s-packs" (include "attune.fullname" $root) | quote }}
           {{- end }}
         - name: runtime-envs
-          {{- if eq $.Values.storage.mode "object" }}
-          {{- include "attune.localCacheVolume" (dict "root" $ "volume" $.Values.storage.local.runtimeEnvs) | nindent 10 }}
+          {{- if eq $root.Values.storage.mode "object" }}
+          {{- include "attune.localCacheVolume" (dict "root" $root "volume" $root.Values.storage.local.runtimeEnvs) | nindent 10 }}
           {{- else }}
           persistentVolumeClaim:
-            claimName: {{ printf "%s-runtime-envs" (include "attune.fullname" $) | quote }}
+            claimName: {{ printf "%s-runtime-envs" (include "attune.fullname" $root) | quote }}
           {{- end }}
-        {{- if eq $.Values.storage.mode "object" }}
+        {{- if eq $root.Values.storage.mode "object" }}
         - name: artifacts
           emptyDir:
-            sizeLimit: {{ $.Values.storage.local.artifactStaging.sizeLimit | quote }}
+            sizeLimit: {{ $root.Values.storage.local.artifactStaging.sizeLimit | quote }}
         {{- end }}
+{{- end -}}
 {{- end }}
+{{ range .Values.sensorWorkers }}
+---
+{{ include "attune.databaseWorkloads" (dict "root" $ "base" (include "attune.sensorDeployment" (dict "root" $ "pool" .)) "members" (get $.Values.recordedAdmission.sensorWorkers .name) "reporter" false) }}
+{{ end }}

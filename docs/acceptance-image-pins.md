@@ -1,6 +1,6 @@
 # Published images and owned acceptance
 
-Chart `0.11.7` selects published Attune `0.11.3` platform images, including the
+Chart `0.11.8` selects published Attune `0.11.3` platform images, including the
 injected agent and init-user helper, by immutable AMD64/ARM64 index digest.
 [Platform provenance](published-images-0.11.3.json) records registry manifests,
 configs, source revision `0c1af343d8a11e3a992511109f7c21135eb41995`, and the

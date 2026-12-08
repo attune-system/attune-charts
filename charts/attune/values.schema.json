@@ -485,6 +485,7 @@
       "not": { "anyOf": [{ "required": ["storage"] }, { "required": ["storageMode"] }] },
       "properties": {
         "replicaCount": { "$ref": "#/definitions/replicas" },
+        "nodeSelector": { "$ref": "#/definitions/stringMap" },
         "maxDatabaseConnections": { "$ref": "#/definitions/databaseConnections" },
         "resources": { "$ref": "#/definitions/resources" }
       }
@@ -598,6 +599,21 @@
         "caSecret": { "type": "string" }
       }
     },
+    "recordedAdmission": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "quiesced": { "type": "boolean" },
+        "sharedSecret": { "type": "string" },
+        "api": { "$ref": "#/definitions/recordedSecretList" },
+        "executor": { "$ref": "#/definitions/recordedSecretList" },
+        "supervisor": { "$ref": "#/definitions/recordedSecretList" },
+        "notifier": { "$ref": "#/definitions/recordedSecretList" },
+        "actionWorkers": { "type": "object", "additionalProperties": { "$ref": "#/definitions/recordedSecretList" } },
+        "sensorWorkers": { "type": "object", "additionalProperties": { "$ref": "#/definitions/recordedSecretList" } }
+      }
+    },
     "actionWorkers": {
       "type": "array",
       "items": { "$ref": "#/definitions/actionWorker" }
@@ -608,6 +624,11 @@
     }
   },
   "definitions": {
+    "recordedSecretList": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1 }
+    },
     "managerPool": {
       "type": "object",
       "additionalProperties": false,
@@ -1060,6 +1081,15 @@
         "resources": { "$ref": "#/definitions/resources" },
         "podSecurityContext": { "$ref": "#/definitions/podSecurityContext" },
         "containerSecurityContext": { "$ref": "#/definitions/containerSecurityContextOverride" },
+        "bubblewrapProfiles": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["appArmor", "seccomp"],
+          "properties": {
+            "appArmor": { "type": "string", "minLength": 1 },
+            "seccomp": { "type": "string", "minLength": 1 }
+          }
+        },
         "env": {
           "type": "array",
           "items": { "$ref": "#/definitions/envVar" }
@@ -1103,6 +1133,7 @@
           "type": "object",
           "additionalProperties": true,
           "properties": {
+            "apiUrl": { "type": "string", "pattern": "^https?://" },
             "notifierWsUrl": { "type": "string" },
             "allowInsecureNotifierWs": { "type": "boolean" }
           }

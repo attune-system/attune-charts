@@ -1,0 +1,14 @@
+{{- if .Values.recordedAdmission.enabled }}
+{{- include "attune.validateRecordedAdmission" . }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "attune.recordedHeadlessService" . }}
+  labels:
+    {{- include "attune.labels" . | nindent 4 }}
+spec:
+  clusterIP: None
+  selector:
+    {{- include "attune.selectorLabels" . | nindent 4 }}
+    attune.dev/recorded-profile: "true"
+{{- end }}
