@@ -173,6 +173,13 @@ app.kubernetes.io/component: {{ .component | quote }}
 {{- end -}}
 {{- end -}}
 
+{{- define "attune.bootstrapApiClientLabel" -}}
+{{- $recorded := .Values.recordedAdmission | default dict -}}
+{{- if $recorded.enabled -}}
+attune.dev/bootstrap-api-client: "true"
+{{- end -}}
+{{- end -}}
+
 {{- define "attune.previousReleaseUsesObjectStorage" -}}
 {{- $configMap := lookup "v1" "ConfigMap" .Release.Namespace (printf "%s-config" (include "attune.fullname" .)) -}}
 {{- $configData := get ($configMap | default dict) "data" | default dict -}}

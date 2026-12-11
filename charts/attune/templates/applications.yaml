@@ -200,6 +200,7 @@ spec:
     metadata:
       labels:
         {{- include "attune.componentLabels" (dict "root" . "component" "executor") | nindent 8 }}
+        {{- include "attune.bootstrapApiClientLabel" . | nindent 8 }}
       annotations:
         attune.dev/release-revision: {{ .Release.Revision | quote }}
     spec:

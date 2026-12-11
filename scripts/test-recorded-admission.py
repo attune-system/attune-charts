@@ -29,8 +29,8 @@ PROFILE = {
 }
 
 
-def render(values, upgrade=True):
-    args = ["helm", "template", "profile", str(CHART), "-f", "-"]
+def render(values, upgrade=True, release="profile"):
+    args = ["helm", "template", release, str(CHART), "-f", "-"]
     if upgrade:
         args.append("--is-upgrade")
     return subprocess.run(
@@ -123,6 +123,7 @@ class RecordedAdmissionTests(unittest.TestCase):
                 "app.kubernetes.io/component"], "api")
             allowed = policy["spec"]["ingress"][0]["from"][0]["podSelector"]["matchLabels"]
             self.assertEqual(allowed["app.kubernetes.io/instance"], "profile")
+            self.assertEqual(allowed["attune.dev/bootstrap-api-client"], "true")
             self.assertEqual(policy["spec"]["ingress"][0]["ports"], [
                 {"protocol": "TCP", "port": "http"},
             ])
@@ -150,6 +151,36 @@ class RecordedAdmissionTests(unittest.TestCase):
                     wait, = [container for container in pod["initContainers"]
                              if container["name"] == "wait-for-api-platform"]
                     self.assertIn(expected + "/health/ready", wait["args"][0])
+
+            clients = set()
+            for doc in docs:
+                if doc["kind"] not in ("Deployment", "StatefulSet", "Job"):
+                    continue
+                labels = doc["spec"]["template"].get("metadata", {}).get("labels", {})
+                if labels.get("attune.dev/bootstrap-api-client") == "true":
+                    clients.add(labels["app.kubernetes.io/component"])
+            self.assertEqual(clients, {
+                "executor", "action-worker-full", "sensor-worker-default",
+                "init-packs", "content-ready",
+            })
+
+    def test_long_release_names_get_distinct_recorded_readiness_configs(self):
+        releases = ("r" * 52 + "a", "r" * 52 + "b")
+        names = []
+        for release in releases:
+            docs = workloads(render(PROFILE, release=release))
+            config, = [doc for doc in docs if doc["kind"] == "ConfigMap"
+                       and "recorded-ready.sh" in doc.get("data", {})]
+            name = config["metadata"]["name"]
+            self.assertLessEqual(len(name), 63)
+            names.append(name)
+            for doc in docs:
+                if doc["kind"] not in ("StatefulSet", "Job"):
+                    continue
+                for volume in doc["spec"]["template"]["spec"].get("volumes", []):
+                    if volume["name"] == "recorded-readiness-check":
+                        self.assertEqual(volume["configMap"]["name"], name)
+        self.assertNotEqual(*names)
 
     def test_bootstrap_service_stays_with_an_existing_recorded_cohort(self):
         def bootstrap_service(docs):

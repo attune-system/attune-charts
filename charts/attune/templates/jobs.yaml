@@ -165,6 +165,7 @@ spec:
     metadata:
       labels:
         {{- include "attune.componentLabels" (dict "root" . "component" "init-packs") | nindent 8 }}
+        {{- include "attune.bootstrapApiClientLabel" . | nindent 8 }}
     spec:
       restartPolicy: OnFailure
       {{- include "attune.podSecurityContext" (dict "root" . "useLocalStorage" true) | nindent 6 }}
@@ -233,6 +234,7 @@ spec:
     metadata:
       labels:
         {{- include "attune.componentLabels" (dict "root" . "component" "content-ready") | nindent 8 }}
+        {{- include "attune.bootstrapApiClientLabel" . | nindent 8 }}
     spec:
       restartPolicy: OnFailure
       {{- include "attune.podSecurityContext" (dict "root" .) | nindent 6 }}

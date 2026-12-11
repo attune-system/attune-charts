@@ -178,7 +178,14 @@ secret:
 {{- end -}}
 
 {{- define "attune.recordedReadinessConfig" -}}
-{{- printf "%s-recorded-ready" (include "attune.fullname" . | trunc 48 | trimSuffix "-") -}}
+{{- $fullname := include "attune.fullname" . -}}
+{{- $name := printf "%s-recorded-ready" $fullname -}}
+{{- if gt (len $name) 63 -}}
+{{- $suffix := printf "-%s-recorded-ready" (sha256sum $fullname | trunc 8) -}}
+{{- printf "%s%s" ($fullname | trunc (int (sub 63 (len $suffix))) | trimSuffix "-") $suffix -}}
+{{- else -}}
+{{- $name -}}
+{{- end -}}
 {{- end -}}
 
 {{- define "attune.recordedReadinessEnv" -}}

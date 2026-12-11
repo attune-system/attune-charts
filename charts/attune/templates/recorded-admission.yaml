@@ -29,6 +29,7 @@ spec:
         - podSelector:
             matchLabels:
               {{- include "attune.selectorLabels" . | nindent 14 }}
+              attune.dev/bootstrap-api-client: "true"
       ports:
         - protocol: TCP
           port: http
@@ -47,7 +48,7 @@ data:
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: {{ printf "%s-recorded-ready" (include "attune.fullname" .) | trunc 63 | trimSuffix "-" | quote }}
+  name: {{ include "attune.recordedReadinessConfig" . | quote }}
   labels:
     {{- include "attune.labels" . | nindent 4 }}
     app.kubernetes.io/component: recorded-ready

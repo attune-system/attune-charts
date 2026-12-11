@@ -22,6 +22,7 @@ spec:
       labels:
         {{- include "attune.selectorLabels" $root | nindent 8 }}
         app.kubernetes.io/component: {{ $component | quote }}
+        {{- include "attune.bootstrapApiClientLabel" $root | nindent 8 }}
       annotations:
         attune.dev/release-revision: {{ $root.Release.Revision | quote }}
     spec:
@@ -198,6 +199,7 @@ spec:
       labels:
         {{- include "attune.selectorLabels" $root | nindent 8 }}
         app.kubernetes.io/component: {{ $component | quote }}
+        {{- include "attune.bootstrapApiClientLabel" $root | nindent 8 }}
       annotations:
         attune.dev/release-revision: {{ $root.Release.Revision | quote }}
     spec:
