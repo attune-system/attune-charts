@@ -1,0 +1,183 @@
+{
+  "release": "0.11.6",
+  "source_revision": "e7a6f01ff13bed8eac1837d42d0cee6ecb55e0e0",
+  "release_url": "https://github.com/attune-system/attune/releases/tag/v0.11.6",
+  "publish_workflow": "https://github.com/attune-system/attune/actions/runs/48744600682",
+  "images": {
+    "api": {
+      "repository": "ghcr.io/attune-system/attune/api",
+      "tag": "0.11.6",
+      "digest": "sha256:43592263765d091cf8e29c4210bc8273cfc9b47d07cfa2d3a321ce09ca6d9af0",
+      "platforms": {
+        "amd64": {
+          "digest": "sha256:8b27e173053a858e39c3827d1b7702e5c5caf286339f7cf84e2507aaa409784c",
+          "config_digest": "sha256:bc9de93d62ee61263d6d08fe2b0a6444b7800473e8581e891d4a433414feeb20",
+          "source_revision": "e7a6f01ff13bed8eac1837d42d0cee6ecb55e0e0"
+        },
+        "arm64": {
+          "digest": "sha256:8c7ec5518e8849441de1612d35eee2f534c46e6668d1ad8afe38f15390c6608e",
+          "config_digest": "sha256:b7e3a97d67b51220d8310418f02589c23f9e8f26019333ea26d203cb67d81508",
+          "source_revision": "e7a6f01ff13bed8eac1837d42d0cee6ecb55e0e0"
+        }
+      }
+    },
+    "executor": {
+      "repository": "ghcr.io/attune-system/attune/executor",
+      "tag": "0.11.6",
+      "digest": "sha256:545fc580d987f37b20e7404af1b345f48dd6a2e3c9344bba4def27c1bc889cdc",
+      "platforms": {
+        "amd64": {
+          "digest": "sha256:677ae19843a24802f78df5ba99ddba1e05be89f9e5934fdfb7827d324ae028b8",
+          "config_digest": "sha256:61d5230a6c899fff1feecdc0eb5ac17ebd1bd788a4e12c5e13db0fb50f891ca6",
+          "source_revision": "e7a6f01ff13bed8eac1837d42d0cee6ecb55e0e0"
+        },
+        "arm64": {
+          "digest": "sha256:7f5c37b3ad53a3718942cd4033c488295a3ef537dcdd396602d03a941b58c15c",
+          "config_digest": "sha256:ef6667b312c1d4a5b30622e05d68581955df3e1d9ba8d14e8304967082962b6d",
+          "source_revision": "e7a6f01ff13bed8eac1837d42d0cee6ecb55e0e0"
+        }
+      }
+    },
+    "notifier": {
+      "repository": "ghcr.io/attune-system/attune/notifier",
+      "tag": "0.11.6",
+      "digest": "sha256:cb99b6aec228b97571affd36e7a4f4fcd3a4225213cc7637b8ad60fc6cc91835",
+      "platforms": {
+        "amd64": {
+          "digest": "sha256:c50d8a85078d6cb3d058d87f279ab99d0289a519045461c09ac622fdfce3cb16",
+          "config_digest": "sha256:a6515daddab657f4d8c55b86119057917cb762334d84f012f9c238d3d89daf88",
+          "source_revision": "e7a6f01ff13bed8eac1837d42d0cee6ecb55e0e0"
+        },
+        "arm64": {
+          "digest": "sha256:7c02816374628a3ac964d7db6ab0c049dfd41e656dde723a27c6340996e536d9",
+          "config_digest": "sha256:9361a710c71c09bce5a68834e562e70cfb37c7316b568cf69840f83db2ef211c",
+          "source_revision": "e7a6f01ff13bed8eac1837d42d0cee6ecb55e0e0"
+        }
+      }
+    },
+    "supervisor": {
+      "repository": "ghcr.io/attune-system/attune/supervisor",
+      "tag": "0.11.6",
+      "digest": "sha256:2d78af9b2dcc04e2e394ba56ca2bc55590de8f18d38952598f645202478a987a",
+      "platforms": {
+        "amd64": {
+          "digest": "sha256:28bab828534cf451b7f12b809dae26a0412cfb7e2c446d30073c36197c35fcb4",
+          "config_digest": "sha256:697d4a351ebd4166f06f5d4a5a3ee29bce50ab99d257e1850cb4d8802eab7104",
+          "source_revision": "e7a6f01ff13bed8eac1837d42d0cee6ecb55e0e0"
+        },
+        "arm64": {
+          "digest": "sha256:0368ab66623379bfeb22485f287f78c6b86b32b81f7a85442382b3af6d3206ac",
+          "config_digest": "sha256:c53605239a5e8e02d6ddd224c8576735b181dc02ea8740fcd0668e3394f7d461",
+          "source_revision": "e7a6f01ff13bed8eac1837d42d0cee6ecb55e0e0"
+        }
+      }
+    },
+    "agent": {
+      "repository": "ghcr.io/attune-system/attune/agent",
+      "tag": "0.11.6",
+      "digest": "sha256:ad197a77e367e80eb4248f3eaf2b5c66c2d2248d02d63fb6b37a5b12014fd771",
+      "platforms": {
+        "amd64": {
+          "digest": "sha256:f4dd11ac411c5fa5d16ef59cb6df2a31455511b648c166b2787e0d2a509acff1",
+          "config_digest": "sha256:94aaf706879c082b188e9f168b62cb03dc043922becd951cde73a76105479d56",
+          "source_revision": "e7a6f01ff13bed8eac1837d42d0cee6ecb55e0e0"
+        },
+        "arm64": {
+          "digest": "sha256:b2e7122008baf8e59987fdc78aec8c4eaa0d39e85235d0026dade64330d71d0c",
+          "config_digest": "sha256:4b05dfec2f1bc9ab893dd55e30be261ff59a72dd3ccb27dc87b83a150106b63f",
+          "source_revision": "e7a6f01ff13bed8eac1837d42d0cee6ecb55e0e0"
+        }
+      }
+    },
+    "web": {
+      "repository": "ghcr.io/attune-system/attune/web",
+      "tag": "0.11.6",
+      "digest": "sha256:27227629ba922fa8530b9a0b2281778c967e730c1bbce7970fc8bafee1207655",
+      "platforms": {
+        "amd64": {
+          "digest": "sha256:f55cbacf713cd882a9029adbf6aca960ea80ac012c80f028a43cee8406a968be",
+          "config_digest": "sha256:7996d510cdb81895e10f52d69cd0a3272de199ea0466729a62d1eba783aa8f8d",
+          "source_revision": "e7a6f01ff13bed8eac1837d42d0cee6ecb55e0e0"
+        },
+        "arm64": {
+          "digest": "sha256:a0e8b43112706c7ce83a9ff521ec4101934cc48e2eb8ca8a92baf87e196d673e",
+          "config_digest": "sha256:07ed80637b7eae23b252918e023239f3c26b2060939e8b650f8c5ca1939df1a8",
+          "source_revision": "e7a6f01ff13bed8eac1837d42d0cee6ecb55e0e0"
+        }
+      }
+    },
+    "migrations": {
+      "repository": "ghcr.io/attune-system/attune/migrations",
+      "tag": "0.11.6",
+      "digest": "sha256:081c3862b8670c55492e2fc744c8a880cc896ad4769fe74e6eaa52f7f9fecfd2",
+      "platforms": {
+        "amd64": {
+          "digest": "sha256:228b014dec499375a632dc3762f7e102444168600ceb7c8881d2d5f0ee573b64",
+          "config_digest": "sha256:18e23db41a3fd6ce1e16d6b62acf8dc4004a32e2fb4326b04291035595cb3498",
+          "source_revision": "e7a6f01ff13bed8eac1837d42d0cee6ecb55e0e0"
+        },
+        "arm64": {
+          "digest": "sha256:9d6e8ba42f3f1a1b6e8b74de0a326e552d46f497e942b25094807f5381a6516e",
+          "config_digest": "sha256:e4a9d8543aabb0697c99f36e335c0e012c1e05c1dc47f112bd1b4d8758e32287",
+          "source_revision": "e7a6f01ff13bed8eac1837d42d0cee6ecb55e0e0"
+        }
+      }
+    },
+    "init-user": {
+      "repository": "ghcr.io/attune-system/attune/init-user",
+      "tag": "0.11.6",
+      "digest": "sha256:df76517fbaf8162bb991691ced34dca5f595da7e08cd9b0b24b9ccf3f972932d",
+      "platforms": {
+        "amd64": {
+          "digest": "sha256:3ff9a343242b6fa74a65393a4a31d66d7e949f7e5b6ca18a559accbdea89ca28",
+          "config_digest": "sha256:fd9513a6303dcff1375fae7315beda8970050f9d193a33a7eb59c623f6f3e1d1",
+          "source_revision": "e7a6f01ff13bed8eac1837d42d0cee6ecb55e0e0"
+        },
+        "arm64": {
+          "digest": "sha256:fd70cd07035d43a2c9b9024f58fe6372b464ae42b96ad4127e08d5602a991778",
+          "config_digest": "sha256:99e444c5ac328ee6d535df9e0e573398a1c859bc27694d56e62ee0fbf3838512",
+          "source_revision": "e7a6f01ff13bed8eac1837d42d0cee6ecb55e0e0"
+        }
+      }
+    },
+    "init-packs": {
+      "repository": "ghcr.io/attune-system/attune/init-packs",
+      "tag": "core-1.0.13",
+      "digest": "sha256:28ca0c543859a15fb58d9ba790b5b219d63177806a5173049cf3eb09608826d4",
+      "platforms": {
+        "amd64": {
+          "digest": "sha256:2a2c49343940aa9f93b303a858fb84051ed03bfa6601871ba3f8273acaaf16a2",
+          "config_digest": "sha256:75021e3828b6bb4f7a7b97c0ab5b194fea834e08b8b00f92c2f4ea18ebe743c3",
+          "source_revision": "e7a6f01ff13bed8eac1837d42d0cee6ecb55e0e0"
+        },
+        "arm64": {
+          "digest": "sha256:9998d6927796bfd97b9d484ef7e059fc9dc42f9f585b553678fe22a103857a35",
+          "config_digest": "sha256:7368073f78b5b0dfdb22bc224d679ea0e0555e05f994062e773736d27973272e",
+          "source_revision": "e7a6f01ff13bed8eac1837d42d0cee6ecb55e0e0"
+        }
+      }
+    }
+  },
+  "release_core_version": "1.0.13",
+  "core_source_manifest": "https://github.com/attune-system/attune/blob/v0.11.6/packs/core/pack.yaml",
+  "core_archive": {
+    "version": "1.0.13",
+    "timer_sensor_version": "0.7.10",
+    "sha256": "28b64914b4c25af98efec28d9350b97d48d575948cec9119354ddd3cc1777a0b",
+    "size_bytes": 13574505,
+    "source_revision": "e7a6f01ff13bed8eac1837d42d0cee6ecb55e0e0",
+    "measurement": "Reproduced the canonical tar/gzip archive from each published init-packs architecture using the v0.11.6 PackStorage algorithm and compression backend. Both archives were byte-identical.",
+    "archive_implementation": "https://github.com/attune-system/attune/blob/v0.11.6/crates/common/src/pack_registry/storage.rs",
+    "compression": {
+      "flate2": "1.1.11",
+      "backend": "zlib-rs 0.6.7",
+      "level": "best",
+      "tar": "0.4.46"
+    },
+    "native_payload_architectures": [
+      "linux-amd64",
+      "linux-arm64"
+    ],
+    "not_an_OCI_or_source_upload_digest": true
+  }
+}

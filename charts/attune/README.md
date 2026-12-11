@@ -11,11 +11,11 @@ This chart installs the Attune platform, including these components:
 The chart defaults target a small single-node k3s cluster. All platform
 Deployments use one replica, and shared claims use `ReadWriteOnce`.
 
-Chart `0.11.10` targets Attune `0.11.5` and core pack `1.0.12`, using the
-independently versioned `core-1.0.12` init-packs image. Defaults pin the published
+Chart `0.11.11` targets Attune `0.11.6` and core pack `1.0.13`, using the
+independently versioned `core-1.0.13` init-packs image. Defaults pin the published
 AMD64/ARM64 image indexes from release commit
-`4731ab37386da0f515fc1097c5204f0222df4599`, including the compatible injected
-agent and init-user helper. [Published provenance](../../docs/published-images-0.11.5.json)
+`e7a6f01ff13bed8eac1837d42d0cee6ecb55e0e0`, including the compatible injected
+agent and init-user helper. [Published provenance](../../docs/published-images-0.11.6.json)
 records index/child/config digests, source labels and the canonical core archive
 digest for this release.
 Digests override tags;
@@ -673,7 +673,7 @@ and passthrough rendering. The script requires Helm and PyYAML.
 ### HTTP MCP
 
 MCP remains disabled by default. With `mcp.enabled: true`, the pinned Attune
-0.11.5 image serves `/mcp` using **each request's** `Authorization: Bearer <token>`.
+0.11.6 image serves `/mcp` using **each request's** `Authorization: Bearer <token>`.
 Clients obtain their own Attune API token; MCP validates it through `/auth/me`
 and forwards the same caller token for API operations. No bootstrap identity,
 shared login, credential store, login fallback, or token refresh is configured.
@@ -967,9 +967,11 @@ consistent set.
 
 ### Native core 1.0.7 worker compatibility
 
-Chart `0.11.10` selects Attune `0.11.5` and its published core `1.0.12`.
+Chart `0.11.11` selects Attune `0.11.6` and its published core `1.0.13`.
+Core `1.0.13` removes the `message` parameter from `core.noop` and `core.sleep`.
+Both actions run silently.
 The rollout requirements below still apply; the measured `0.11.0` / core `1.0.7`
-acceptance results are historical and do not establish live `1.0.12` acceptance.
+acceptance results are historical and do not establish live `1.0.13` acceptance.
 
 Attune `0.11.0` includes native directory selection and all coordinated security
 fixes through its release commit. Defaults now select the actual published
@@ -992,10 +994,10 @@ runtime, sensor or IAM settings:
 
 1. Keep the currently admitted OLD core release: preserve its `corePack.version`,
    `corePack.digest`, `images.initPacks.tag` and `images.initPacks.digest`. Roll out
-   the pinned `0.11.5` injected agent and coordinated service images. Wait for all worker rollouts to complete, old Pods
+   the pinned `0.11.6` injected agent and coordinated service images. Wait for all worker rollouts to complete, old Pods
    to terminate, and old/external workers to drain or be removed from dispatch.
    Verify old-core execution on the new code before proceeding.
-2. Retain those compatible worker pins, then select core `1.0.12` and its actual
+2. Retain those compatible worker pins, then select core `1.0.13` and its actual
    compatible init-packs artifact, using measured image/archive digests when
    available. Verify native execution and the removal/preservation inventories.
 
@@ -1066,11 +1068,11 @@ contract, not authenticated publication. No chart flag enables that gate, remove
 registrar checks or creates a deployment credential.
 
 `corePack.digest` pins the measured canonical published core archive
-`82cb8f4db0e64e06e48996cc299f78e64bd06b1591dae022c07ae9229b726a56`.
+`28b64914b4c25af98efec28d9350b97d48d575948cec9119354ddd3cc1777a0b`.
 It includes both architectures' native action binaries and is separate from the
 OCI index digest and the Python publisher's source-upload tarball hash. The
-[provenance record](../../docs/published-images-0.11.5.json) binds it to the
-published `0.11.5` source. Overrides must use the actual canonical archive for
+[provenance record](../../docs/published-images-0.11.6.json) binds it to the
+published `0.11.6` source. Overrides must use the actual canonical archive for
 the selected candidate, not a pre-release local producer checksum.
 
 Before installation, record the source revision and measured OCI manifest digest
@@ -1079,7 +1081,7 @@ agent. Verify the live publication contract above and the init-packs image's
 `/scripts/bootstrap_core_pack.py` exports `BOOTSTRAP_CLIENT_VERSION=1`,
 `BOOTSTRAP_REVISION=authenticated-pack-publication-1`, `BOOTSTRAP_COMPONENTS`
 equal to the two components, and callable `publish_core`. The image must provide
-Python 3 and PyYAML for publication only, core `1.0.12` metadata, and musl-linked
+Python 3 and PyYAML for publication only, core `1.0.13` metadata, and musl-linked
 AMD64/ARM64 binaries for exactly four native actions: `core.echo`, `core.sleep`,
 `core.noop` and `core.http_request` (eight ELF payloads total). All four must run
 directly in native full worker pools without curl, Python or shell action-runtime
@@ -1089,8 +1091,8 @@ source tests, and ordinary HTTP success does not establish TLS deployment readin
 Record the canonical release-archive checksum separately from its image digest.
 Supply an existing registrar-authorized integration token in the selected Secret.
 
-Core `1.0.12` / timer `0.7.9` are shipped in the published `0.11.5` release.
-The selected `init-packs:core-1.0.12` index and both architecture-specific configs
+Core `1.0.13` / timer `0.7.10` are shipped in the published `0.11.6` release.
+The selected `init-packs:core-1.0.13` index and both architecture-specific configs
 were measured from public GHCR and identify the release commit. No release
 publication is required by this chart update. See the
 [published-source acceptance contract](../../docs/acceptance-image-pins.md).
@@ -1105,13 +1107,13 @@ an earlier local producer's core checksum.
 
 Historical local `BUILT_NOT_DEPLOYED` acceptance receipts prove their exact source
 and bytes only. The earlier b8 and mixed-source fresh results cannot establish
-acceptance of these published `0.11.5` images. Likewise, image architecture
+acceptance of these published `0.11.6` images. Likewise, image architecture
 metadata is not ARM execution, RWX or proxy/TLS/provider-failure validation.
 
 The chart delegates the deployment payload to the image's `publish_core(base,
 pack_dir)` helper; it does not set metadata removal policy itself. The bundled
 helper must explicitly send scalar multipart `absent_metadata_policy=remove`
-when activating core `1.0.12`. This policy applies across the pack and has no
+when activating core `1.0.13`. This policy applies across the pack and has no
 component selector. The coordinated candidate and publisher must retire core
 action callables other than `echo`, `sleep`, `noop` and `http_request` while
 preserving unrelated metadata, runtimes, sensors, IAM sets and dashboards.
@@ -1274,7 +1276,7 @@ through the cluster. Verify that other policies do not grant wider access.
 Existing `actionWorkers` and `sensorWorkers` can run alongside the manager pools
 for migration. Drain and remove those pools, then set both lists to `[]` when all
 work should go through managed agents. For rollout checks, see the [API-only
-manager cutover guide](https://github.com/attune-system/attune/blob/v0.11.5/docs/deployment/api-only-managers.md#first-party-chart-and-installer-cutover).
+manager cutover guide](https://github.com/attune-system/attune/blob/v0.11.6/docs/deployment/api-only-managers.md#first-party-chart-and-installer-cutover).
 
 ### Provision managed PostgreSQL credentials
 
