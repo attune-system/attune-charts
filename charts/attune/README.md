@@ -1391,11 +1391,11 @@ rechecks after core publication and content readiness. A missing Secret or
 key blocks the affected Pod. Missing or expired evidence keeps the API Pod
 unready and fails Helm at the deployment deadline.
 
-The revision-specific API Service publishes endpoints before the API Pod is
-ready so the executor and direct action workers can start and report. These
-services still check `/health/ready` for platform startup. Keep ingress on
-the ordinary Service. Point clients that start the cohort and the bootstrap
-Jobs at the revision-specific Service inside the cluster.
+The internal bootstrap API Service selects Pods from the configured recorded
+generation and publishes endpoints before those Pods are ready. The executor,
+direct action workers, and bootstrap Jobs use it and check `/health/ready`
+for platform startup. It keeps the same name and selector when a Helm upgrade
+retains the cohort. Keep ingress on the ordinary API Service.
 
 #### First install
 
@@ -1414,11 +1414,14 @@ Jobs at the revision-specific Service inside the cluster.
    hostname and verifies TLS against the same CA. Use the existing
    [deployment credential procedure](#supply-the-deployment-credential) to
    sign in through a local port-forward and create the registrar Secret while
-   Helm is waiting on pack publication. Omit `initialUserSecret` in the next
-   cohort and retire its database login after bootstrapping.
-4. Confirm the recorded readiness hook passes before enabling ingress. If the
-   install times out while you create the registrar token, keep ingress
-   disabled and use the full restart procedure below to retry.
+   Helm is waiting on pack publication. Remove `initialUserSecret` from
+   subsequent upgrades, including the ingress upgrade, and retire its database
+   login after bootstrapping. Retain the registrar Secret for the blocking
+   core publication checks on active upgrades.
+4. Confirm the recorded readiness hook passes before enabling ingress. An
+   ingress-only Helm upgrade can keep the existing generation and Pods.
+   If the install times out while you create the registrar token, keep
+   ingress disabled and use the full restart procedure below to retry.
 
 #### Restart the recorded cohort
 
@@ -1434,6 +1437,6 @@ Jobs at the revision-specific Service inside the cluster.
    sessions and references are gone.
 
 The one-Pod StatefulSets use OnDelete updates. Use this procedure for any
-restart, eviction recovery, or update to the running cohort. The old
-identity cannot reclaim a consumed boot. Use graceful termination and recover
-forward with a fresh generation if startup fails.
+restart, eviction recovery, or change to the cohort's pod templates. The
+old identity cannot reclaim a consumed boot. Use graceful termination and
+recover forward with a fresh generation if startup fails.

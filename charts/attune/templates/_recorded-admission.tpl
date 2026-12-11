@@ -90,6 +90,10 @@
 {{- $_ := set $workload.spec.selector.matchLabels "attune.dev/recorded-slot" $slot -}}
 {{- $_ := set $workload.spec.template.metadata.labels "attune.dev/recorded-slot" $slot -}}
 {{- $_ := set $workload.spec.template.metadata.labels "attune.dev/recorded-profile" "true" -}}
+{{- $_ := unset $workload.spec.template.metadata.labels "attune.dev/release-revision" -}}
+{{- with $workload.spec.template.metadata.annotations -}}
+  {{- $_ := unset . "attune.dev/release-revision" -}}
+{{- end -}}
 {{- if $profile.generation -}}
 {{- $_ := set $workload.spec.template.metadata.labels "attune.dev/recorded-generation" $profile.generation -}}
 {{- end -}}

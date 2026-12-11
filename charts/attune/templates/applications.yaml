@@ -16,10 +16,10 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: {{ include "attune.revisionApiServiceName" . | quote }}
+  name: {{ include "attune.bootstrapApiServiceName" . | quote }}
   labels:
     {{- include "attune.labels" . | nindent 4 }}
-    app.kubernetes.io/component: api-revision
+    app.kubernetes.io/component: {{ ternary "api-bootstrap" "api-revision" .Values.recordedAdmission.enabled }}
 spec:
   type: ClusterIP
   {{- if .Values.recordedAdmission.enabled }}
@@ -27,7 +27,11 @@ spec:
   {{- end }}
   selector:
     {{- include "attune.componentLabels" (dict "root" . "component" "api") | nindent 4 }}
+    {{- if .Values.recordedAdmission.enabled }}
+    attune.dev/recorded-generation: {{ .Values.recordedAdmission.generation | quote }}
+    {{- else }}
     attune.dev/release-revision: {{ .Release.Revision | quote }}
+    {{- end }}
   ports:
     - name: http
       port: {{ .Values.api.service.port }}

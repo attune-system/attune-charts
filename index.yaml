@@ -3,9 +3,9 @@ entries:
   attune:
   - apiVersion: v2
     appVersion: 0.11.6
-    created: "2026-12-11T13:14:55.8466247-06:00"
+    created: "2026-12-11T13:20:49.502961204-06:00"
     description: Helm chart for deploying the Attune automation platform
-    digest: 5211054512e76180256f74d20d516c0216f67a557257adf4584c71c6e47fa00d
+    digest: 6dce902c502220be3b5421305bfbb3eda58b869e507a1f81548e46167d66bcec
     home: https://github.com/attune-system/attune
     icon: https://avatars.githubusercontent.com/u/284962476?s=200&v=4
     name: attune
@@ -732,4 +732,4 @@ entries:
     urls:
     - packages/attune-site-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-11T13:14:55.666070697-06:00"
+generated: "2026-12-11T13:20:49.21713752-06:00"

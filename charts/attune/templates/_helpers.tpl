@@ -155,14 +155,17 @@ app.kubernetes.io/component: {{ .component | quote }}
 {{- end -}}
 {{- end -}}
 
-{{- define "attune.revisionApiServiceName" -}}
+{{- define "attune.bootstrapApiServiceName" -}}
 {{- $suffix := printf "-api-r%d" .Release.Revision -}}
+{{- if .Values.recordedAdmission.enabled -}}
+{{- $suffix = printf "-api-g%s" (replace "-" "" .Values.recordedAdmission.generation) -}}
+{{- end -}}
 {{- printf "%s%s" (include "attune.fullname" . | trunc (int (sub 63 (len $suffix))) | trimSuffix "-") $suffix -}}
 {{- end -}}
 
 {{- define "attune.platformApiServiceName" -}}
 {{- if .Values.recordedAdmission.enabled -}}
-{{- include "attune.revisionApiServiceName" . -}}
+{{- include "attune.bootstrapApiServiceName" . -}}
 {{- else -}}
 {{- include "attune.apiServiceName" . -}}
 {{- end -}}

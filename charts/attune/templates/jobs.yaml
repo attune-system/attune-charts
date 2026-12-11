@@ -186,7 +186,7 @@ spec:
             - name: ATTUNE_BOOTSTRAP_MODE
               value: api
             - name: ATTUNE_API_URL
-              value: {{ printf "http://%s:%v" (include "attune.revisionApiServiceName" .) .Values.api.service.port | quote }}
+              value: {{ printf "http://%s:%v" (include "attune.bootstrapApiServiceName" .) .Values.api.service.port | quote }}
             - name: ATTUNE_CORE_PACK_VERSION
               value: {{ required "corePack.version is required" .Values.corePack.version | quote }}
             - name: ATTUNE_BOOTSTRAP_TIMEOUT_SECONDS
@@ -255,7 +255,7 @@ spec:
               value: {{ .Values.corePack.digest | quote }}
             {{- end }}
             - name: ATTUNE_API_URL
-              value: {{ printf "http://%s:%v" (include "attune.revisionApiServiceName" .) .Values.api.service.port | quote }}
+              value: {{ printf "http://%s:%v" (include "attune.bootstrapApiServiceName" .) .Values.api.service.port | quote }}
             - name: ATTUNE_BOOTSTRAP_TIMEOUT_SECONDS
               value: {{ min 300 (int .Values.jobs.initPacks.activeDeadlineSeconds) | quote }}
           volumeMounts:

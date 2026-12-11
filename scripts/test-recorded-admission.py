@@ -109,9 +109,9 @@ class RecordedAdmissionTests(unittest.TestCase):
     def test_recorded_api_readiness_preserves_an_internal_bootstrap_path(self):
         for upgrade in (False, True):
             docs = workloads(render(PROFILE, upgrade=upgrade))
-            revision_api, = [doc for doc in docs if doc["kind"] == "Service"
-                             and doc["metadata"]["labels"].get("app.kubernetes.io/component") == "api-revision"]
-            self.assertTrue(revision_api["spec"]["publishNotReadyAddresses"])
+            bootstrap_api, = [doc for doc in docs if doc["kind"] == "Service"
+                              and doc["metadata"]["labels"].get("app.kubernetes.io/component") == "api-bootstrap"]
+            self.assertTrue(bootstrap_api["spec"]["publishNotReadyAddresses"])
             public_api, = [doc for doc in docs if doc["kind"] == "Service"
                            and doc["metadata"]["name"] == "profile-attune-api"]
             self.assertFalse(public_api["spec"].get("publishNotReadyAddresses", False))
@@ -131,11 +131,54 @@ class RecordedAdmissionTests(unittest.TestCase):
                     self.assertEqual(gate["readinessProbe"]["failureThreshold"], 1)
                     self.assertEqual(main["readinessProbe"]["httpGet"]["path"], "/health/ready")
                 if main["name"] in ("executor", "worker"):
-                    expected = f'http://{revision_api["metadata"]["name"]}:8080'
+                    expected = f'http://{bootstrap_api["metadata"]["name"]}:8080'
                     self.assertIn({"name": "ATTUNE_API_URL", "value": expected}, main["env"])
                     wait, = [container for container in pod["initContainers"]
                              if container["name"] == "wait-for-api-platform"]
                     self.assertIn(expected + "/health/ready", wait["args"][0])
+
+    def test_bootstrap_service_stays_with_an_existing_recorded_cohort(self):
+        def bootstrap_service(docs):
+            service, = [doc for doc in docs if doc["kind"] == "Service"
+                        and doc["metadata"]["labels"].get("app.kubernetes.io/component") == "api-bootstrap"]
+            return service
+
+        def api_templates(docs):
+            return [doc["spec"]["template"] for doc in docs if doc["kind"] == "StatefulSet"
+                    and doc["spec"]["template"]["metadata"]["labels"].get("app.kubernetes.io/component") == "api"]
+
+        values = deepcopy(PROFILE)
+        installed = workloads(render(values, upgrade=False))
+        values["web"] = {"ingress": {"enabled": True, "hosts": [
+            {"host": "attune.example.invalid", "paths": [{"path": "/", "pathType": "Prefix"}]},
+        ]}}
+        ingress_upgrade = workloads(render(values))
+        self.assertTrue(any(doc["kind"] == "Ingress" for doc in ingress_upgrade))
+        original = bootstrap_service(installed)
+        self.assertEqual(bootstrap_service(ingress_upgrade), original)
+        self.assertEqual(api_templates(ingress_upgrade), api_templates(installed))
+        self.assertEqual(original["spec"]["selector"]["attune.dev/recorded-generation"],
+                         values["recordedAdmission"]["generation"])
+        for template in api_templates(installed):
+            self.assertNotIn("attune.dev/release-revision", template["metadata"]["labels"])
+            self.assertNotIn("attune.dev/release-revision", template["metadata"]["annotations"])
+            self.assertTrue(all(template["metadata"]["labels"].get(key) == value
+                                for key, value in original["spec"]["selector"].items()))
+        for doc in ingress_upgrade:
+            if doc["kind"] == "Job" and doc["metadata"]["labels"].get("app.kubernetes.io/component") in (
+                "init-packs", "content-ready",
+            ):
+                env = doc["spec"]["template"]["spec"]["containers"][0]["env"]
+                self.assertIn({"name": "ATTUNE_API_URL", "value": f'http://{original["metadata"]["name"]}:8080'}, env)
+
+        values["recordedAdmission"]["generation"] = "3ec5369d-ce51-4c27-84cc-ceb5f301fd39"
+        replacement = bootstrap_service(workloads(render(values)))
+        self.assertNotEqual(replacement["metadata"]["name"], original["metadata"]["name"])
+        self.assertEqual(replacement["spec"]["selector"]["attune.dev/recorded-generation"],
+                         values["recordedAdmission"]["generation"])
+        self.assertTrue(all(any(template["metadata"]["labels"].get(key) != value
+                                for key, value in replacement["spec"]["selector"].items())
+                            for template in api_templates(installed)))
 
     def test_quiesced_leaves_only_infrastructure_running(self):
         values = deepcopy(PROFILE)
