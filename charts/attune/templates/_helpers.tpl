@@ -155,9 +155,29 @@ app.kubernetes.io/component: {{ .component | quote }}
 {{- end -}}
 {{- end -}}
 
-{{- define "attune.revisionApiServiceName" -}}
+{{- define "attune.bootstrapApiServiceName" -}}
 {{- $suffix := printf "-api-r%d" .Release.Revision -}}
+{{- $recorded := .Values.recordedAdmission | default dict -}}
+{{- if $recorded.enabled -}}
+{{- $suffix = printf "-api-g%s" (replace "-" "" $recorded.generation) -}}
+{{- end -}}
 {{- printf "%s%s" (include "attune.fullname" . | trunc (int (sub 63 (len $suffix))) | trimSuffix "-") $suffix -}}
+{{- end -}}
+
+{{- define "attune.platformApiServiceName" -}}
+{{- $recorded := .Values.recordedAdmission | default dict -}}
+{{- if $recorded.enabled -}}
+{{- include "attune.bootstrapApiServiceName" . -}}
+{{- else -}}
+{{- include "attune.apiServiceName" . -}}
+{{- end -}}
+{{- end -}}
+
+{{- define "attune.bootstrapApiClientLabel" -}}
+{{- $recorded := .Values.recordedAdmission | default dict -}}
+{{- if $recorded.enabled -}}
+attune.dev/bootstrap-api-client: "true"
+{{- end -}}
 {{- end -}}
 
 {{- define "attune.previousReleaseUsesObjectStorage" -}}
@@ -251,7 +271,7 @@ securityContext:
   args:
     - |
       deadline=$(( $(date +%s) + 300 ))
-      until wget -T 5 -t 1 -qO- "http://{{ include "attune.apiServiceName" . }}:{{ .Values.api.service.port }}/health/ready" >/dev/null; do
+      until wget -T 5 -t 1 -qO- "http://{{ include "attune.platformApiServiceName" . }}:{{ .Values.api.service.port }}/health/ready" >/dev/null; do
         [ "$(date +%s)" -lt "$deadline" ] || { echo "api platform readiness timed out after 300s"; exit 1; }
         echo "waiting for api platform readiness"
         sleep 2
@@ -449,4 +469,30 @@ securityContext:
     secretName: {{ .Values.managerDatabase.caSecret | quote }}
     items: [{key: ca.crt, path: ca.crt}]
 {{- end -}}
+{{- end -}}
+
+{{- define "attune.bubblewrapPod" -}}
+{{- if .pool.bubblewrapProfiles -}}
+{{- $sandbox := list -}}
+{{- range $entry := .pool.env -}}
+  {{- if eq $entry.name "ATTUNE_WORKLOAD_SANDBOX" -}}
+    {{- $sandbox = append $sandbox ($entry.value | default "") -}}
+  {{- end -}}
+{{- end -}}
+{{- if or (not .root.Values.workloadSecurity.enabled) (empty .pool.nodeSelector)
+    (not (deepEqual $sandbox (list "bubblewrap"))) -}}
+{{- fail "bubblewrapProfiles requires workloadSecurity, a nodeSelector and exactly one ATTUNE_WORKLOAD_SANDBOX=bubblewrap entry" -}}
+{{- end -}}
+hostUsers: false
+{{- end -}}
+{{- end -}}
+
+{{- define "attune.workerContainerOverride" -}}
+{{- $override := deepCopy (.containerSecurityContext | default dict) -}}
+{{- with .bubblewrapProfiles -}}
+{{- $_ := set $override "procMount" "Unmasked" -}}
+{{- $_ := set $override "appArmorProfile" (dict "type" "Localhost" "localhostProfile" .appArmor) -}}
+{{- $_ := set $override "seccompProfile" (dict "type" "Localhost" "localhostProfile" .seccomp) -}}
+{{- end -}}
+{{- toYaml $override -}}
 {{- end -}}

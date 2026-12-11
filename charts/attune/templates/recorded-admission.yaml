@@ -1,0 +1,99 @@
+{{- $recorded := .Values.recordedAdmission | default dict -}}
+{{- if $recorded.enabled }}
+{{- include "attune.validateRecordedAdmission" . }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "attune.recordedHeadlessService" . }}
+  labels:
+    {{- include "attune.labels" . | nindent 4 }}
+spec:
+  clusterIP: None
+  selector:
+    {{- include "attune.selectorLabels" . | nindent 4 }}
+    attune.dev/recorded-profile: "true"
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ printf "%s-recorded-api" (include "attune.fullname" .) | trunc 63 | trimSuffix "-" | quote }}
+  labels:
+    {{- include "attune.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "attune.componentLabels" (dict "root" . "component" "api") | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "attune.selectorLabels" . | nindent 14 }}
+              attune.dev/bootstrap-api-client: "true"
+        - podSelector:
+            matchLabels:
+              {{- include "attune.componentLabels" (dict "root" . "component" "web") | nindent 14 }}
+        - podSelector:
+            matchLabels:
+              {{- include "attune.componentLabels" (dict "root" . "component" "mcp") | nindent 14 }}
+      ports:
+        - protocol: TCP
+          port: http
+{{- if not $recorded.quiesced }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "attune.recordedReadinessConfig" . | quote }}
+  labels:
+    {{- include "attune.labels" . | nindent 4 }}
+data:
+  recorded-ready.sh: |
+    {{- .Files.Get "files/recorded-ready.sh" | nindent 4 }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "attune.recordedReadinessConfig" . | quote }}
+  labels:
+    {{- include "attune.labels" . | nindent 4 }}
+    app.kubernetes.io/component: recorded-ready
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-weight: "20"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  activeDeadlineSeconds: {{ .Values.jobs.initPacks.activeDeadlineSeconds }}
+  ttlSecondsAfterFinished: {{ .Values.jobs.initPacks.ttlSecondsAfterFinished }}
+  backoffLimit: 0
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      {{- include "attune.podSecurityContext" (dict "root" .) | nindent 6 }}
+      containers:
+        - name: recorded-ready
+          image: postgres:18-alpine
+          {{- include "attune.containerSecurityContext" (dict "root" . "identity" "postgres") | nindent 10 }}
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              deadline=$(( $(date +%s) + {{ .Values.jobs.initPacks.activeDeadlineSeconds }} - 6 ))
+              until [ "$(date +%s)" -ge "$deadline" ]; do
+                if /bin/sh /opt/attune/recorded-readiness/recorded-ready.sh; then
+                  echo "All expected recorded consumers have current observations"
+                  exit 0
+                fi
+                sleep 2
+              done
+              echo "Recorded admission is not ready: check the activated generation, service identities and PostgreSQL TLS/readiness credentials" >&2
+              exit 1
+          env:
+            {{- include "attune.recordedReadinessEnv" . | nindent 12 }}
+          volumeMounts:
+            {{- include "attune.recordedReadinessMounts" . | nindent 12 }}
+      volumes:
+        {{- include "attune.recordedReadinessVolumes" . | nindent 8 }}
+        - {{- include "attune.recordedPostgresCAVolume" . | nindent 10 }}
+{{- end }}
+{{- end }}

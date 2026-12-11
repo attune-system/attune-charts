@@ -1,4 +1,6 @@
+{{- $recorded := .Values.recordedAdmission | default dict -}}
 {{- if ne .Values.database.postgresql.majorUpgradeStage "cutover" }}
+{{- if not $recorded.enabled }}
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -51,6 +53,8 @@ spec:
               value: {{ .Values.packRegistry.standardIndexRef | default "b50e4e6d5003717505c7b894f14b8049de32c735" | quote }}
           resources:
             {{- toYaml .Values.jobs.migrations.resources | nindent 12 }}
+{{- end }}
+{{- if or (not $recorded.enabled) (and (not $recorded.quiesced) $recorded.initialUserSecret) }}
 ---
 apiVersion: batch/v1
 kind: Job
@@ -59,7 +63,7 @@ metadata:
   labels:
     {{- include "attune.labels" . | nindent 4 }}
     app.kubernetes.io/component: init-user
-  {{- if .Release.IsUpgrade }}
+  {{- if and .Release.IsUpgrade (not $recorded.enabled) }}
   annotations:
     helm.sh/hook: pre-upgrade
     helm.sh/hook-weight: "-10"
@@ -84,6 +88,25 @@ spec:
           image: {{ include "attune.image" (dict "root" . "image" .Values.images.initUser) | quote }}
           imagePullPolicy: {{ .Values.images.initUser.pullPolicy | quote }}
           {{- include "attune.containerSecurityContext" (dict "root" . "identity" "postgres") | nindent 10 }}
+          {{- if $recorded.enabled }}
+          env:
+            - {name: PGSSLMODE, value: verify-full}
+            - {name: PGGSSENCMODE, value: disable}
+            - {name: PGSSLROOTCERT, value: /var/run/attune-postgres/ca.pem}
+            - {name: DB_HOST, value: {{ include "attune.postgresqlServiceName" . | quote }}}
+            - {name: DB_PORT, value: {{ .Values.database.port | quote }}}
+            - {name: DB_NAME, value: {{ .Values.database.database | quote }}}
+            - {name: DB_SCHEMA, value: {{ .Values.database.schema | quote }}}
+            {{- range $key := list "DB_USER" "DB_PASSWORD" "TEST_LOGIN" "TEST_DISPLAY_NAME" "TEST_PASSWORD" }}
+            - name: {{ $key }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $recorded.initialUserSecret | quote }}
+                  key: {{ $key }}
+            {{- end }}
+          volumeMounts:
+            - {{- include "attune.recordedPostgresCAMount" . | nindent 14 }}
+          {{- else }}
           {{- if .Values.database.postgresql.enabled }}
           env:
             - name: DB_HOST
@@ -94,11 +117,18 @@ spec:
           envFrom:
             - secretRef:
                 name: {{ include "attune.secretName" . | quote }}
+          {{- end }}
           command: ["/bin/sh", "-ec"]
           args:
             - |
               deadline=$(( $(date +%s) + {{ .Values.jobs.initUser.activeDeadlineSeconds }} ))
               export PGCONNECT_TIMEOUT=5
+              {{- if $recorded.enabled }}
+              if [ -z "$TEST_LOGIN" ] || [ -z "$TEST_PASSWORD" ] || [ "$TEST_PASSWORD" = 'TestPass123!' ]; then
+                echo "recorded initial user requires an explicit login and operator-supplied password" >&2
+                exit 1
+              fi
+              {{- end }}
               until PGPASSWORD="$DB_PASSWORD" psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -tAc "SELECT to_regclass('${DB_SCHEMA}.identity')" | grep -q identity; do
                 [ "$(date +%s)" -lt "$deadline" ] || { echo "database schema timed out after {{ .Values.jobs.initUser.activeDeadlineSeconds }}s"; exit 1; }
                 echo "waiting for database schema";
@@ -107,8 +137,14 @@ spec:
               exec /init-user.sh
           resources:
             {{- toYaml .Values.jobs.initUser.resources | nindent 12 }}
+      {{- if $recorded.enabled }}
+      volumes:
+        - {{- include "attune.recordedPostgresCAVolume" . | nindent 10 }}
+      {{- end }}
+{{- end }}
+{{- if or (not $recorded.enabled) (not $recorded.quiesced) }}
 ---
-{{- $initPacksBlocking := or (not .Release.IsUpgrade) .Values.corePack.requiredOnUpgrade }}
+{{- $initPacksBlocking := or $recorded.enabled (not .Release.IsUpgrade) .Values.corePack.requiredOnUpgrade }}
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -129,6 +165,7 @@ spec:
     metadata:
       labels:
         {{- include "attune.componentLabels" (dict "root" . "component" "init-packs") | nindent 8 }}
+        {{- include "attune.bootstrapApiClientLabel" . | nindent 8 }}
     spec:
       restartPolicy: OnFailure
       {{- include "attune.podSecurityContext" (dict "root" . "useLocalStorage" true) | nindent 6 }}
@@ -150,7 +187,7 @@ spec:
             - name: ATTUNE_BOOTSTRAP_MODE
               value: api
             - name: ATTUNE_API_URL
-              value: {{ printf "http://%s:%v" (include "attune.revisionApiServiceName" .) .Values.api.service.port | quote }}
+              value: {{ printf "http://%s:%v" (include "attune.bootstrapApiServiceName" .) .Values.api.service.port | quote }}
             - name: ATTUNE_CORE_PACK_VERSION
               value: {{ required "corePack.version is required" .Values.corePack.version | quote }}
             - name: ATTUNE_BOOTSTRAP_TIMEOUT_SECONDS
@@ -197,6 +234,7 @@ spec:
     metadata:
       labels:
         {{- include "attune.componentLabels" (dict "root" . "component" "content-ready") | nindent 8 }}
+        {{- include "attune.bootstrapApiClientLabel" . | nindent 8 }}
     spec:
       restartPolicy: OnFailure
       {{- include "attune.podSecurityContext" (dict "root" .) | nindent 6 }}
@@ -219,7 +257,7 @@ spec:
               value: {{ .Values.corePack.digest | quote }}
             {{- end }}
             - name: ATTUNE_API_URL
-              value: {{ printf "http://%s:%v" (include "attune.revisionApiServiceName" .) .Values.api.service.port | quote }}
+              value: {{ printf "http://%s:%v" (include "attune.bootstrapApiServiceName" .) .Values.api.service.port | quote }}
             - name: ATTUNE_BOOTSTRAP_TIMEOUT_SECONDS
               value: {{ min 300 (int .Values.jobs.initPacks.activeDeadlineSeconds) | quote }}
           volumeMounts:
@@ -232,6 +270,7 @@ spec:
         - name: bootstrap-admission
           configMap:
             name: {{ printf "%s-bootstrap-admission" (include "attune.fullname" .) | trunc 63 | trimSuffix "-" | quote }}
+{{- end }}
 {{- end }}
 {{- if eq (include "attune.storageCutoverRequired" .) "true" }}
 {{- if not .Values.storage.object.migrateFromSharedVolume }}
