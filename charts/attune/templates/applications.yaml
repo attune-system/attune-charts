@@ -22,6 +22,9 @@ metadata:
     app.kubernetes.io/component: api-revision
 spec:
   type: ClusterIP
+  {{- if .Values.recordedAdmission.enabled }}
+  publishNotReadyAddresses: true
+  {{- end }}
   selector:
     {{- include "attune.componentLabels" (dict "root" . "component" "api") | nindent 4 }}
     attune.dev/release-revision: {{ .Release.Revision | quote }}
@@ -141,7 +144,13 @@ spec:
             {{- end }}
             - name: artifacts
               mountPath: /opt/attune/artifacts
+        {{- if and .Values.recordedAdmission.enabled (not .Values.recordedAdmission.quiesced) }}
+        {{- include "attune.recordedReadinessContainer" . | nindent 8 }}
+        {{- end }}
       volumes:
+        {{- if and .Values.recordedAdmission.enabled (not .Values.recordedAdmission.quiesced) }}
+        {{- include "attune.recordedReadinessVolumes" . | nindent 8 }}
+        {{- end }}
         - name: config
           configMap:
             name: {{ printf "%s-config" (include "attune.fullname" .) | quote }}
@@ -233,7 +242,7 @@ spec:
             - name: ATTUNE__WORKER__WORKER_TYPE
               value: container
             - name: ATTUNE_API_URL
-              value: {{ printf "http://%s:%v" (include "attune.apiServiceName" .) .Values.api.service.port | quote }}
+              value: {{ printf "http://%s:%v" (include "attune.platformApiServiceName" .) .Values.api.service.port | quote }}
           resources:
             {{- toYaml .Values.executor.resources | nindent 12 }}
           volumeMounts:
@@ -574,7 +583,7 @@ metadata:
   labels:
     {{- include "attune.labels" . | nindent 4 }}
 spec:
-  replicas: {{ ternary 0 (int .Values.mcp.replicaCount) (eq (include "attune.postgresqlMajorCutover" .) "true") }}
+  replicas: {{ ternary 0 (int .Values.mcp.replicaCount) (or (eq (include "attune.postgresqlMajorCutover" .) "true") (and .Values.recordedAdmission.enabled .Values.recordedAdmission.quiesced)) }}
   selector:
     matchLabels:
       {{- include "attune.componentLabels" (dict "root" . "component" "mcp") | nindent 6 }}

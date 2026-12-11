@@ -103,8 +103,39 @@ class RecordedAdmissionTests(unittest.TestCase):
         self.assertEqual(readiness["metadata"]["annotations"]["helm.sh/hook-weight"], "20")
         spec = readiness["spec"]["template"]["spec"]
         self.assertFalse(spec["automountServiceAccountToken"])
-        self.assertIn("sslmode=verify-full", spec["containers"][0]["args"][0])
+        self.assertIn("/opt/attune/recorded-readiness/recorded-ready.sh", spec["containers"][0]["args"][0])
         self.assertEqual(spec["volumes"][0]["secret"]["secretName"], "recorded-reader")
+
+    def test_recorded_api_readiness_preserves_an_internal_bootstrap_path(self):
+        for upgrade in (False, True):
+            docs = workloads(render(PROFILE, upgrade=upgrade))
+            revision_api, = [doc for doc in docs if doc["kind"] == "Service"
+                             and doc["metadata"]["labels"].get("app.kubernetes.io/component") == "api-revision"]
+            self.assertTrue(revision_api["spec"]["publishNotReadyAddresses"])
+            public_api, = [doc for doc in docs if doc["kind"] == "Service"
+                           and doc["metadata"]["name"] == "profile-attune-api"]
+            self.assertFalse(public_api["spec"].get("publishNotReadyAddresses", False))
+            script, = [doc["data"]["recorded-ready.sh"] for doc in docs if doc["kind"] == "ConfigMap"
+                       and "recorded-ready.sh" in doc["data"]]
+            self.assertIn("sslmode=verify-full", script)
+            self.assertIn("current_recorded_consumer_evidence", script)
+            for doc in docs:
+                if doc["kind"] != "StatefulSet":
+                    continue
+                pod = doc["spec"]["template"]["spec"]
+                main = pod["containers"][0]
+                if main["name"] == "api":
+                    gate, = [container for container in pod["containers"] if container["name"] == "recorded-ready"]
+                    self.assertEqual(gate["readinessProbe"]["exec"]["command"],
+                                     ["/bin/sh", "/opt/attune/recorded-readiness/recorded-ready.sh"])
+                    self.assertEqual(gate["readinessProbe"]["failureThreshold"], 1)
+                    self.assertEqual(main["readinessProbe"]["httpGet"]["path"], "/health/ready")
+                if main["name"] in ("executor", "worker"):
+                    expected = f'http://{revision_api["metadata"]["name"]}:8080'
+                    self.assertIn({"name": "ATTUNE_API_URL", "value": expected}, main["env"])
+                    wait, = [container for container in pod["initContainers"]
+                             if container["name"] == "wait-for-api-platform"]
+                    self.assertIn(expected + "/health/ready", wait["args"][0])
 
     def test_quiesced_leaves_only_infrastructure_running(self):
         values = deepcopy(PROFILE)
@@ -114,6 +145,17 @@ class RecordedAdmissionTests(unittest.TestCase):
                     and "attune.dev/recorded-slot" in doc["spec"]["selector"]["matchLabels"]}
         self.assertEqual(replicas, {0})
         self.assertFalse(any(doc["kind"] == "Job" for doc in docs))
+
+    def test_mcp_pauses_with_the_recorded_api(self):
+        values = deepcopy(PROFILE)
+        values["mcp"] = {"enabled": True, "replicaCount": 2}
+        for quiesced, expected in ((True, 0), (False, 2)):
+            values["recordedAdmission"]["quiesced"] = quiesced
+            for upgrade in (False, True):
+                with self.subTest(quiesced=quiesced, upgrade=upgrade):
+                    mcp, = [doc for doc in workloads(render(values, upgrade=upgrade))
+                            if doc["kind"] == "Deployment" and doc["metadata"]["name"].endswith("-mcp")]
+                    self.assertEqual(mcp["spec"]["replicas"], expected)
 
     def test_duplicate_secret_and_missing_replica_fail(self):
         values = deepcopy(PROFILE)

@@ -105,7 +105,7 @@ spec:
                 fieldRef:
                   fieldPath: metadata.name
             - name: ATTUNE_API_URL
-              value: {{ printf "http://%s:%v" (include "attune.apiServiceName" $root) $root.Values.api.service.port | quote }}
+              value: {{ printf "http://%s:%v" (include "attune.platformApiServiceName" $root) $root.Values.api.service.port | quote }}
             - name: RUST_LOG
               value: {{ .logLevel | default "info" | quote }}
             {{- if .passthroughEnv }}

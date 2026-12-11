@@ -160,6 +160,14 @@ app.kubernetes.io/component: {{ .component | quote }}
 {{- printf "%s%s" (include "attune.fullname" . | trunc (int (sub 63 (len $suffix))) | trimSuffix "-") $suffix -}}
 {{- end -}}
 
+{{- define "attune.platformApiServiceName" -}}
+{{- if .Values.recordedAdmission.enabled -}}
+{{- include "attune.revisionApiServiceName" . -}}
+{{- else -}}
+{{- include "attune.apiServiceName" . -}}
+{{- end -}}
+{{- end -}}
+
 {{- define "attune.previousReleaseUsesObjectStorage" -}}
 {{- $configMap := lookup "v1" "ConfigMap" .Release.Namespace (printf "%s-config" (include "attune.fullname" .)) -}}
 {{- $configData := get ($configMap | default dict) "data" | default dict -}}
@@ -251,7 +259,7 @@ securityContext:
   args:
     - |
       deadline=$(( $(date +%s) + 300 ))
-      until wget -T 5 -t 1 -qO- "http://{{ include "attune.apiServiceName" . }}:{{ .Values.api.service.port }}/health/ready" >/dev/null; do
+      until wget -T 5 -t 1 -qO- "http://{{ include "attune.platformApiServiceName" . }}:{{ .Values.api.service.port }}/health/ready" >/dev/null; do
         [ "$(date +%s)" -lt "$deadline" ] || { echo "api platform readiness timed out after 300s"; exit 1; }
         echo "waiting for api platform readiness"
         sleep 2

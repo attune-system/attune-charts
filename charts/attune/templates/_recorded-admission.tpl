@@ -172,3 +172,58 @@ secret:
     - key: ca.pem
       path: ca.pem
 {{- end -}}
+
+{{- define "attune.recordedReadinessConfig" -}}
+{{- printf "%s-recorded-ready" (include "attune.fullname" . | trunc 48 | trimSuffix "-") -}}
+{{- end -}}
+
+{{- define "attune.recordedReadinessEnv" -}}
+- {name: PGSERVICEFILE, value: /var/run/attune-recorded-readiness/pg_service.conf}
+- {name: APP_SCHEMA, value: {{ .Values.database.schema | quote }}}
+- {name: ROLLOUT_GENERATION, value: {{ .Values.recordedAdmission.generation | quote }}}
+- {name: API_COUNT, value: {{ len .Values.recordedAdmission.api | quote }}}
+- {name: EXECUTOR_COUNT, value: {{ len .Values.recordedAdmission.executor | quote }}}
+- {name: NOTIFIER_COUNT, value: {{ len .Values.recordedAdmission.notifier | quote }}}
+{{- $workers := 0 }}
+{{- range .Values.recordedAdmission.actionWorkers }}
+  {{- $workers = add $workers (len .) }}
+{{- end }}
+- {name: WORKER_COUNT, value: {{ $workers | quote }}}
+{{- end -}}
+
+{{- define "attune.recordedReadinessMounts" -}}
+- name: recorded-readiness
+  mountPath: /var/run/attune-recorded-readiness
+  readOnly: true
+- name: recorded-readiness-check
+  mountPath: /opt/attune/recorded-readiness
+  readOnly: true
+- {{- include "attune.recordedPostgresCAMount" . | nindent 2 }}
+{{- end -}}
+
+{{- define "attune.recordedReadinessVolumes" -}}
+- name: recorded-readiness
+  secret:
+    secretName: {{ .Values.recordedAdmission.readinessSecret | quote }}
+    items: [{key: pg_service.conf, path: pg_service.conf}]
+- name: recorded-readiness-check
+  configMap:
+    name: {{ include "attune.recordedReadinessConfig" . | quote }}
+{{- end -}}
+
+{{- define "attune.recordedReadinessContainer" -}}
+- name: recorded-ready
+  image: postgres:18-alpine
+  {{- include "attune.containerSecurityContext" (dict "root" . "identity" "postgres") | nindent 2 }}
+  command: ["/bin/sleep", "2147483647"]
+  readinessProbe:
+    exec:
+      command: ["/bin/sh", "/opt/attune/recorded-readiness/recorded-ready.sh"]
+    periodSeconds: 10
+    timeoutSeconds: 8
+    failureThreshold: 1
+  env:
+    {{- include "attune.recordedReadinessEnv" . | nindent 4 }}
+  volumeMounts:
+    {{- include "attune.recordedReadinessMounts" . | nindent 4 }}
+{{- end -}}

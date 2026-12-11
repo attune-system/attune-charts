@@ -1383,12 +1383,19 @@ Create `readinessSecret` with key `pg_service.conf` and a section named
 `[attune-recorded]`. Supply the certificate hostname, port, database, and
 readiness login credentials in that section. Use the dedicated reader granted
 `current_recorded_consumer_evidence(uuid)` by the PostgreSQL bootstrap. The
-readiness Job verifies the CA and hostname and checks the active generation,
-the expected number of identities per role, and a current observation for each
-expected identity. It runs as a blocking Helm hook after core publication and
-application content readiness. A missing Secret or key blocks the affected
-Pod. Missing or expired observation evidence fails the deployment at the hook
-deadline.
+API readiness sidecar and Helm hook verify the CA and hostname, match the
+active generation and the expected number of identities per role, and
+require a current observation for every expected identity. The ordinary API
+Service removes Pods when the sidecar's check fails. The blocking Helm hook
+rechecks after core publication and content readiness. A missing Secret or
+key blocks the affected Pod. Missing or expired evidence keeps the API Pod
+unready and fails Helm at the deployment deadline.
+
+The revision-specific API Service publishes endpoints before the API Pod is
+ready so the executor and direct action workers can start and report. These
+services still check `/health/ready` for platform startup. Keep ingress on
+the ordinary Service. Point clients that start the cohort and the bootstrap
+Jobs at the revision-specific Service inside the cluster.
 
 #### First install
 
