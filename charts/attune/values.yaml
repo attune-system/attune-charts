@@ -349,6 +349,7 @@ api:
 
 executor:
   replicaCount: 1
+  nodeSelector: {}
   maxDatabaseConnections: 10
   resources: {}
 
@@ -423,6 +424,8 @@ web:
 #   containerSecurityContext (optional) - Overrides shared worker container fields
 #   imagePullPolicy  (optional) - Pull policy for the worker image
 #   logLevel         (optional) - RUST_LOG level (default: "info")
+#   bubblewrapProfiles (optional) - Node-local appArmor and seccomp profile names for Bubblewrap with private pod users
+#   apiUrl          (optional) - Sensor API URL override, such as its HTTPS ingress
 #   runtimeClassName (optional) - Kubernetes RuntimeClass (e.g., "nvidia" for GPU)
 #   nodeSelector     (optional) - Node selector map for pod scheduling
 #   tolerations      (optional) - Tolerations list for pod scheduling
@@ -496,3 +499,21 @@ managerDatabase:
   supervisorSecret: ""
   apiDatabaseRole: ""
   caSecret: ""
+
+# Offline-managed identities for a recorded installation. Lists correspond to
+# the configured replicas, in order. Each name refers to a distinct Secret.
+recordedAdmission:
+  enabled: false
+  quiesced: false
+  generation: ""
+  sharedSecret: ""
+  caSecret: ""
+  readinessSecret: ""
+  # Optional on the first start, for a dedicated initial administrator.
+  initialUserSecret: ""
+  api: []
+  executor: []
+  notifier: []
+  supervisor: []
+  actionWorkers: {}
+  sensorWorkers: {}

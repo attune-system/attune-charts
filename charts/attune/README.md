@@ -11,7 +11,7 @@ This chart installs the Attune platform, including these components:
 The chart defaults target a small single-node k3s cluster. All platform
 Deployments use one replica, and shared claims use `ReadWriteOnce`.
 
-Chart `0.11.11` targets Attune `0.11.6` and core pack `1.0.13`, using the
+Chart `0.11.12` targets Attune `0.11.6` and core pack `1.0.13`, using the
 independently versioned `core-1.0.13` init-packs image. Defaults pin the published
 AMD64/ARM64 image indexes from release commit
 `e7a6f01ff13bed8eac1837d42d0cee6ecb55e0e0`, including the compatible injected
@@ -1315,3 +1315,118 @@ managed logins, then have the DBA disable the dedicated `<loginPrefix>_superviso
 login and terminate its remaining sessions before removing the chart's database
 provisioning configuration or rolling back to a chart without managed mode.
 Helm resource removal leaves PostgreSQL roles and grants in place.
+
+### Operator-staged recorded admission
+
+Set `recordedAdmission.enabled` to run an offline-provisioned installation
+with a dedicated database login per process. For a fresh Cloud SQL database,
+use the [managed PostgreSQL bootstrap](https://github.com/attune-system/attune/blob/main/docs/deployment/managed-postgresql-bootstrap.md).
+It provisions the recorded transport and reader, and verifies the ledger
+after the offline migrator runs the canonical migrations. Existing
+installations use the [ownership and cutover runbook](https://github.com/attune-system/attune/blob/main/docs/deployment/recorded-rule-admission-rollout.md).
+The profile supports fresh Helm installs and quiesced upgrades. It uses
+offline database provisioning and migrations. Leave PostgreSQL credential
+provisioning disabled and perform any manager-pool or storage cutover separately.
+
+```yaml
+security:
+  existingSecret: attune-infrastructure
+database:
+  host: attune-db.example.com
+  postgresql:
+    enabled: false
+corePack:
+  deploymentTokenSecret: attune-core-registrar
+api:
+  replicaCount: 2
+executor:
+  nodeSelector:
+    kubernetes.io/hostname: executor-node
+recordedAdmission:
+  enabled: true
+  quiesced: true
+  generation: ""
+  sharedSecret: attune-runtime-common
+  caSecret: attune-postgres-ca
+  readinessSecret: attune-recorded-reader
+  initialUserSecret: attune-initial-admin
+  api: [cohort-api-a, cohort-api-b]
+  executor: [cohort-executor]
+  notifier: [cohort-notifier]
+  supervisor: [cohort-supervisor]
+  actionWorkers:
+    full: [cohort-worker]
+  sensorWorkers:
+    default: [cohort-sensor]
+```
+
+The lists assign distinct existing immutable Secrets to the configured process
+slots. Use the declared worker and sensor pool names as keys. Every slot
+requires `database-url` for its dedicated PostgreSQL login. Each API, executor,
+notifier and action worker Secret also requires `identity.json` with the staged
+`snapshot`, `instance`, and `boot`. The entrypoint receives a read-only,
+service-owned 0600 copy. Only the init container mounts the Secret projection.
+Use the database certificate hostname and append
+`sslmode=verify-full&sslrootcert=/var/run/attune-postgres/ca.pem` to each
+database URL. The chart projects `ca.pem` from `caSecret`.
+The common runtime Secret must contain only shared runtime settings such as MQ,
+signing, encryption and storage settings. Keep database, DBA, migration and
+rollout operator credentials out of it. Existing worker sandbox and node options
+are rendered on the corresponding StatefulSets. For Bubblewrap on nodes with
+installed profiles, set the pool's `bubblewrapProfiles.appArmor` and
+`bubblewrapProfiles.seccomp`, its node selector, and
+`ATTUNE_WORKLOAD_SANDBOX=bubblewrap`. The chart sets private pod users and the
+required proc mount. Set `sensorWorkers[].apiUrl`
+to preserve a sensor's existing HTTPS ingress override.
+
+Create `readinessSecret` with key `pg_service.conf` and a section named
+`[attune-recorded]`. Supply the certificate hostname, port, database, and
+readiness login credentials in that section. Use the dedicated reader granted
+`current_recorded_consumer_evidence(uuid)` by the PostgreSQL bootstrap. The
+readiness Job verifies the CA and hostname and checks the active generation,
+the expected number of identities per role, and a current observation for each
+expected identity. It runs as a blocking Helm hook after core publication and
+application content readiness. A missing Secret or key blocks the affected
+Pod. Missing or expired observation evidence fails the deployment at the hook
+deadline.
+
+#### First install
+
+1. Keep ingress disabled while setting up the installation. Install with
+   `quiesced: true` if you need Helm to create infrastructure before starting
+   the service cohort. For a cutover, drain the original Deployments and wait
+   for their Pods to exit before enabling this profile.
+2. Stage and bind the complete reporter roster offline, prepare all service
+   Secrets, and activate the receipt. Set `recordedAdmission.generation` to
+   the activated UUID and set `quiesced: false`. Run
+   `helm upgrade --install RELEASE CHART -n NAMESPACE -f values.yaml --wait --wait-for-jobs --timeout 20m`.
+3. For a fresh database, set `initialUserSecret` if the initial administrator
+   needs to be created. Supply `DB_USER` and `DB_PASSWORD` for the dedicated
+   bootstrap login and `TEST_LOGIN`, `TEST_DISPLAY_NAME`, and `TEST_PASSWORD`
+   for the initial Attune administrator. The Job uses the configured database
+   hostname and verifies TLS against the same CA. Use the existing
+   [deployment credential procedure](#supply-the-deployment-credential) to
+   sign in through a local port-forward and create the registrar Secret while
+   Helm is waiting on pack publication. Omit `initialUserSecret` in the next
+   cohort and retire its database login after bootstrapping.
+4. Confirm the recorded readiness hook passes before enabling ingress. If the
+   install times out while you create the registrar token, keep ingress
+   disabled and use the full restart procedure below to retry.
+
+#### Restart the recorded cohort
+
+1. Pause admission and drain in-flight work. Set `quiesced: true` and upgrade
+   with `--wait`. Confirm all Pods with `attune.dev/recorded-profile=true` in
+   this release have terminated before changing their Secrets.
+2. Create fresh reporter logins and immutable Secrets. Stage a new generation
+   with fresh boot IDs for every reporting slot, bind the complete roster,
+   and activate the new receipt while the cohort is stopped.
+3. Set the new generation and Secret names, clear `quiesced`, and upgrade
+   with `--wait --wait-for-jobs`. Confirm the recorded readiness hook succeeds
+   before reopening admission. Retire the old credentials only after their
+   sessions and references are gone.
+
+The one-Pod StatefulSets use OnDelete updates. Use this procedure for any
+restart, eviction recovery, or update to the running cohort. The old
+identity cannot reclaim a consumed boot. Use graceful termination and recover
+forward with a fresh generation if startup fails.

@@ -30,6 +30,7 @@ spec:
       port: {{ .Values.api.service.port }}
       targetPort: http
 ---
+{{ define "attune.apiDeployment" -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -165,7 +166,10 @@ spec:
           persistentVolumeClaim:
             claimName: {{ printf "%s-artifacts" (include "attune.fullname" .) | quote }}
           {{- end }}
+{{- end }}
+{{ include "attune.databaseWorkloads" (dict "root" . "base" (include "attune.apiDeployment" .) "members" .Values.recordedAdmission.api "reporter" true) }}
 ---
+{{ define "attune.executorDeployment" -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -184,6 +188,10 @@ spec:
       annotations:
         attune.dev/release-revision: {{ .Release.Revision | quote }}
     spec:
+      {{- with .Values.executor.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       {{- include "attune.podSecurityContext" (dict "root" . "useLocalStorage" (eq .Values.storage.mode "object")) | nindent 6 }}
       {{- if .Values.global.imagePullSecrets }}
       imagePullSecrets:
@@ -255,7 +263,10 @@ spec:
           persistentVolumeClaim:
             claimName: {{ printf "%s-artifacts" (include "attune.fullname" .) | quote }}
           {{- end }}
+{{- end }}
+{{ include "attune.databaseWorkloads" (dict "root" . "base" (include "attune.executorDeployment" .) "members" .Values.recordedAdmission.executor "reporter" true) }}
 ---
+{{ define "attune.supervisorDeployment" -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -347,6 +358,8 @@ spec:
           persistentVolumeClaim:
             claimName: {{ printf "%s-artifacts" (include "attune.fullname" .) | quote }}
           {{- end }}
+{{- end }}
+{{ include "attune.databaseWorkloads" (dict "root" . "base" (include "attune.supervisorDeployment" .) "members" .Values.recordedAdmission.supervisor "reporter" false) }}
 ---
 apiVersion: v1
 kind: Service
@@ -363,6 +376,7 @@ spec:
       port: {{ .Values.notifier.service.port }}
       targetPort: ws
 ---
+{{ define "attune.notifierDeployment" -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -442,6 +456,8 @@ spec:
         - name: config
           configMap:
             name: {{ printf "%s-config" (include "attune.fullname" .) | quote }}
+{{- end }}
+{{ include "attune.databaseWorkloads" (dict "root" . "base" (include "attune.notifierDeployment" .) "members" .Values.recordedAdmission.notifier "reporter" true) }}
 ---
 apiVersion: v1
 kind: Service
