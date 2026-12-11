@@ -50,14 +50,16 @@
 {{- fail "api.executionLogStreams.leaseSeconds must exceed twice heartbeatSeconds" }}
 {{- end }}
 {{- $requiredDatabaseConnections := int .Values.database.connectionReserve }}
+{{- $recorded := .Values.recordedAdmission | default dict }}
+{{- $recordedEnabled := $recorded.enabled | default false }}
 {{- range $service := list .Values.api .Values.executor .Values.supervisor .Values.notifier }}
 {{- $replicas := int $service.replicaCount }}
-{{- $rollingReplicas := ternary $replicas (add $replicas (div (add $replicas 3) 4)) $.Values.recordedAdmission.enabled }}
+{{- $rollingReplicas := ternary $replicas (add $replicas (div (add $replicas 3) 4)) $recordedEnabled }}
 {{- $requiredDatabaseConnections = add $requiredDatabaseConnections (mul $rollingReplicas (int $service.maxDatabaseConnections)) }}
 {{- end }}
 {{- range $worker := concat (default (list) .Values.actionWorkers) (default (list) .Values.sensorWorkers) }}
 {{- $replicas := int (default 1 $worker.replicas) }}
-{{- $rollingReplicas := ternary $replicas (add $replicas (div (add $replicas 3) 4)) $.Values.recordedAdmission.enabled }}
+{{- $rollingReplicas := ternary $replicas (add $replicas (div (add $replicas 3) 4)) $recordedEnabled }}
 {{- $requiredDatabaseConnections = add $requiredDatabaseConnections (mul $rollingReplicas (int (default 5 $worker.maxDatabaseConnections))) }}
 {{- end }}
 {{- if $managerDatabaseEnabled }}

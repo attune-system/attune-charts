@@ -1395,7 +1395,18 @@ The internal bootstrap API Service selects Pods from the configured recorded
 generation and publishes endpoints before those Pods are ready. The executor,
 direct action workers, and bootstrap Jobs use it and check `/health/ready`
 for platform startup. It keeps the same name and selector when a Helm upgrade
-retains the cohort. Keep ingress on the ordinary API Service.
+retains the cohort. Its full API listener remains protected by normal Attune
+authentication and authorization, but Kubernetes readiness does not restrict
+this Service. The recorded profile therefore installs an ingress NetworkPolicy
+for API Pods that permits only Pods from the same Helm release. Use a CNI that
+enforces NetworkPolicy. If an approved in-cluster client runs outside the
+release, add a separate, narrowly scoped ingress policy for that client's Pod
+or namespace selector. Do not route general clients to the bootstrap Service.
+
+Keep web ingress on the chart's web Service. That Service serves the UI and
+proxies API and WebSocket traffic to the ordinary readiness-filtered Services.
+Do not point ingress directly at either the ordinary API Service or the
+bootstrap API Service.
 
 #### First install
 
@@ -1422,6 +1433,11 @@ retains the cohort. Keep ingress on the ordinary API Service.
    ingress-only Helm upgrade can keep the existing generation and Pods.
    If the install times out while you create the registrar token, keep
    ingress disabled and use the full restart procedure below to retry.
+
+When upgrading an ordinary release from a chart that predates
+`recordedAdmission`, prefer a complete values file merged with the new chart
+defaults. Chart 0.11.12 also treats an absent profile as disabled so that a
+plain `--reuse-values` upgrade keeps the ordinary deployment topology.
 
 #### Restart the recorded cohort
 

@@ -167,9 +167,11 @@ spec:
           {{- end }}
 {{- end -}}
 {{- end }}
+{{- $recorded := .Values.recordedAdmission | default dict -}}
+{{- $recordedActionWorkers := $recorded.actionWorkers | default dict -}}
 {{ range .Values.actionWorkers }}
 ---
-{{ include "attune.databaseWorkloads" (dict "root" $ "base" (include "attune.workerDeployment" (dict "root" $ "pool" .)) "members" (get $.Values.recordedAdmission.actionWorkers .name) "reporter" true) }}
+{{ include "attune.databaseWorkloads" (dict "root" $ "base" (include "attune.workerDeployment" (dict "root" $ "pool" .)) "members" (get $recordedActionWorkers .name) "reporter" true) }}
 {{ end }}
 
 {{- define "attune.sensorDeployment" -}}
@@ -338,7 +340,8 @@ spec:
         {{- end }}
 {{- end -}}
 {{- end }}
+{{- $recordedSensorWorkers := $recorded.sensorWorkers | default dict -}}
 {{ range .Values.sensorWorkers }}
 ---
-{{ include "attune.databaseWorkloads" (dict "root" $ "base" (include "attune.sensorDeployment" (dict "root" $ "pool" .)) "members" (get $.Values.recordedAdmission.sensorWorkers .name) "reporter" false) }}
+{{ include "attune.databaseWorkloads" (dict "root" $ "base" (include "attune.sensorDeployment" (dict "root" $ "pool" .)) "members" (get $recordedSensorWorkers .name) "reporter" false) }}
 {{ end }}

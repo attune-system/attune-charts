@@ -3,7 +3,7 @@
 {{- end -}}
 
 {{- define "attune.validateRecordedAdmission" -}}
-{{- $profile := .Values.recordedAdmission -}}
+{{- $profile := .Values.recordedAdmission | default dict -}}
 {{- $common := include "attune.secretName" . -}}
 {{- if or (empty $profile.sharedSecret) (eq $profile.sharedSecret $common) (eq $profile.sharedSecret (include "attune.identitySecretName" .)) -}}
 {{- fail "recordedAdmission.sharedSecret must name a separate non-database runtime Secret" -}}
@@ -67,7 +67,7 @@
 
 {{- define "attune.databaseWorkloads" -}}
 {{- $root := .root -}}
-{{- $profile := $root.Values.recordedAdmission -}}
+{{- $profile := $root.Values.recordedAdmission | default dict -}}
 {{- if not $profile.enabled -}}
 {{ .base }}
 {{- else -}}

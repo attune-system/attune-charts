@@ -115,6 +115,15 @@ class RecordedAdmissionTests(unittest.TestCase):
             public_api, = [doc for doc in docs if doc["kind"] == "Service"
                            and doc["metadata"]["name"] == "profile-attune-api"]
             self.assertFalse(public_api["spec"].get("publishNotReadyAddresses", False))
+            policy, = [doc for doc in docs if doc["kind"] == "NetworkPolicy"
+                       and doc["metadata"]["name"] == "profile-attune-recorded-api"]
+            self.assertEqual(policy["spec"]["podSelector"]["matchLabels"][
+                "app.kubernetes.io/component"], "api")
+            allowed = policy["spec"]["ingress"][0]["from"][0]["podSelector"]["matchLabels"]
+            self.assertEqual(allowed["app.kubernetes.io/instance"], "profile")
+            self.assertEqual(policy["spec"]["ingress"][0]["ports"], [
+                {"protocol": "TCP", "port": 8080},
+            ])
             script, = [doc["data"]["recorded-ready.sh"] for doc in docs if doc["kind"] == "ConfigMap"
                        and "recorded-ready.sh" in doc["data"]]
             self.assertIn("sslmode=verify-full", script)
@@ -153,7 +162,10 @@ class RecordedAdmissionTests(unittest.TestCase):
             {"host": "attune.example.invalid", "paths": [{"path": "/", "pathType": "Prefix"}]},
         ]}}
         ingress_upgrade = workloads(render(values))
-        self.assertTrue(any(doc["kind"] == "Ingress" for doc in ingress_upgrade))
+        ingress, = [doc for doc in ingress_upgrade if doc["kind"] == "Ingress"]
+        for rule in ingress["spec"]["rules"]:
+            for path in rule["http"]["paths"]:
+                self.assertEqual(path["backend"]["service"]["name"], "profile-attune-web")
         original = bootstrap_service(installed)
         self.assertEqual(bootstrap_service(ingress_upgrade), original)
         self.assertEqual(api_templates(ingress_upgrade), api_templates(installed))
@@ -224,6 +236,24 @@ class RecordedAdmissionTests(unittest.TestCase):
 
     def test_default_preserves_migrations_and_deployments(self):
         docs = workloads(render({"security": {"existingSecret": "legacy"}}))
+        self.assertTrue(any(doc["kind"] == "Job" and doc["metadata"]["labels"].get(
+            "app.kubernetes.io/component") == "migrations" for doc in docs))
+        self.assertTrue(any(doc["kind"] == "Deployment" and doc["metadata"]["name"].endswith(
+            "-executor") for doc in docs))
+
+    def test_missing_recorded_profile_behaves_as_disabled_for_reused_values(self):
+        docs = workloads(render({
+            "security": {"existingSecret": "legacy"},
+            "recordedAdmission": None,
+        }))
+        self.assertFalse(any(doc["kind"] == "StatefulSet" and
+                             doc["spec"]["template"]["metadata"]["labels"].get(
+                                 "attune.dev/recorded-profile") == "true" for doc in docs))
+        self.assertFalse(any(doc["kind"] == "Service" and
+                             doc["metadata"]["labels"].get(
+                                 "app.kubernetes.io/component") == "api-bootstrap" for doc in docs))
+        self.assertFalse(any(doc["kind"] == "NetworkPolicy" and
+                             doc["metadata"]["name"].endswith("-recorded-api") for doc in docs))
         self.assertTrue(any(doc["kind"] == "Job" and doc["metadata"]["labels"].get(
             "app.kubernetes.io/component") == "migrations" for doc in docs))
         self.assertTrue(any(doc["kind"] == "Deployment" and doc["metadata"]["name"].endswith(

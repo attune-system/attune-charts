@@ -1,4 +1,4 @@
-{{- $recorded := .Values.recordedAdmission -}}
+{{- $recorded := .Values.recordedAdmission | default dict -}}
 {{- if ne .Values.database.postgresql.majorUpgradeStage "cutover" }}
 {{- if not $recorded.enabled }}
 apiVersion: batch/v1

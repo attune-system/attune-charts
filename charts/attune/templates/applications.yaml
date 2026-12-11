@@ -1,3 +1,4 @@
+{{- $recorded := .Values.recordedAdmission | default dict -}}
 apiVersion: v1
 kind: Service
 metadata:
@@ -19,16 +20,16 @@ metadata:
   name: {{ include "attune.bootstrapApiServiceName" . | quote }}
   labels:
     {{- include "attune.labels" . | nindent 4 }}
-    app.kubernetes.io/component: {{ ternary "api-bootstrap" "api-revision" .Values.recordedAdmission.enabled }}
+    app.kubernetes.io/component: {{ ternary "api-bootstrap" "api-revision" ($recorded.enabled | default false) }}
 spec:
   type: ClusterIP
-  {{- if .Values.recordedAdmission.enabled }}
+  {{- if $recorded.enabled }}
   publishNotReadyAddresses: true
   {{- end }}
   selector:
     {{- include "attune.componentLabels" (dict "root" . "component" "api") | nindent 4 }}
-    {{- if .Values.recordedAdmission.enabled }}
-    attune.dev/recorded-generation: {{ .Values.recordedAdmission.generation | quote }}
+    {{- if $recorded.enabled }}
+    attune.dev/recorded-generation: {{ $recorded.generation | quote }}
     {{- else }}
     attune.dev/release-revision: {{ .Release.Revision | quote }}
     {{- end }}
@@ -38,6 +39,7 @@ spec:
       targetPort: http
 ---
 {{ define "attune.apiDeployment" -}}
+{{- $recorded := .Values.recordedAdmission | default dict -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -148,11 +150,11 @@ spec:
             {{- end }}
             - name: artifacts
               mountPath: /opt/attune/artifacts
-        {{- if and .Values.recordedAdmission.enabled (not .Values.recordedAdmission.quiesced) }}
+        {{- if and $recorded.enabled (not $recorded.quiesced) }}
         {{- include "attune.recordedReadinessContainer" . | nindent 8 }}
         {{- end }}
       volumes:
-        {{- if and .Values.recordedAdmission.enabled (not .Values.recordedAdmission.quiesced) }}
+        {{- if and $recorded.enabled (not $recorded.quiesced) }}
         {{- include "attune.recordedReadinessVolumes" . | nindent 8 }}
         {{- end }}
         - name: config
@@ -180,7 +182,7 @@ spec:
             claimName: {{ printf "%s-artifacts" (include "attune.fullname" .) | quote }}
           {{- end }}
 {{- end }}
-{{ include "attune.databaseWorkloads" (dict "root" . "base" (include "attune.apiDeployment" .) "members" .Values.recordedAdmission.api "reporter" true) }}
+{{ include "attune.databaseWorkloads" (dict "root" . "base" (include "attune.apiDeployment" .) "members" ($recorded.api | default list) "reporter" true) }}
 ---
 {{ define "attune.executorDeployment" -}}
 apiVersion: apps/v1
@@ -277,7 +279,7 @@ spec:
             claimName: {{ printf "%s-artifacts" (include "attune.fullname" .) | quote }}
           {{- end }}
 {{- end }}
-{{ include "attune.databaseWorkloads" (dict "root" . "base" (include "attune.executorDeployment" .) "members" .Values.recordedAdmission.executor "reporter" true) }}
+{{ include "attune.databaseWorkloads" (dict "root" . "base" (include "attune.executorDeployment" .) "members" ($recorded.executor | default list) "reporter" true) }}
 ---
 {{ define "attune.supervisorDeployment" -}}
 apiVersion: apps/v1
@@ -372,7 +374,7 @@ spec:
             claimName: {{ printf "%s-artifacts" (include "attune.fullname" .) | quote }}
           {{- end }}
 {{- end }}
-{{ include "attune.databaseWorkloads" (dict "root" . "base" (include "attune.supervisorDeployment" .) "members" .Values.recordedAdmission.supervisor "reporter" false) }}
+{{ include "attune.databaseWorkloads" (dict "root" . "base" (include "attune.supervisorDeployment" .) "members" ($recorded.supervisor | default list) "reporter" false) }}
 ---
 apiVersion: v1
 kind: Service
@@ -470,7 +472,7 @@ spec:
           configMap:
             name: {{ printf "%s-config" (include "attune.fullname" .) | quote }}
 {{- end }}
-{{ include "attune.databaseWorkloads" (dict "root" . "base" (include "attune.notifierDeployment" .) "members" .Values.recordedAdmission.notifier "reporter" true) }}
+{{ include "attune.databaseWorkloads" (dict "root" . "base" (include "attune.notifierDeployment" .) "members" ($recorded.notifier | default list) "reporter" true) }}
 ---
 apiVersion: v1
 kind: Service
@@ -587,7 +589,7 @@ metadata:
   labels:
     {{- include "attune.labels" . | nindent 4 }}
 spec:
-  replicas: {{ ternary 0 (int .Values.mcp.replicaCount) (or (eq (include "attune.postgresqlMajorCutover" .) "true") (and .Values.recordedAdmission.enabled .Values.recordedAdmission.quiesced)) }}
+  replicas: {{ ternary 0 (int .Values.mcp.replicaCount) (or (eq (include "attune.postgresqlMajorCutover" .) "true") (and $recorded.enabled $recorded.quiesced)) }}
   selector:
     matchLabels:
       {{- include "attune.componentLabels" (dict "root" . "component" "mcp") | nindent 6 }}

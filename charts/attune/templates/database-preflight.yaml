@@ -1,4 +1,5 @@
-{{- if and .Release.IsUpgrade (not .Values.recordedAdmission.enabled) }}
+{{- $recorded := .Values.recordedAdmission | default dict -}}
+{{- if and .Release.IsUpgrade (not $recorded.enabled) }}
 apiVersion: batch/v1
 kind: Job
 metadata:
