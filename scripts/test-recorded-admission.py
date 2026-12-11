@@ -109,6 +109,7 @@ class RecordedAdmissionTests(unittest.TestCase):
     def test_recorded_api_readiness_preserves_an_internal_bootstrap_path(self):
         values = deepcopy(PROFILE)
         values["api"]["service"] = {"port": 80}
+        values["mcp"] = {"enabled": True}
         for upgrade in (False, True):
             docs = workloads(render(values, upgrade=upgrade))
             bootstrap_api, = [doc for doc in docs if doc["kind"] == "Service"
@@ -121,9 +122,23 @@ class RecordedAdmissionTests(unittest.TestCase):
                        and doc["metadata"]["name"] == "profile-attune-recorded-api"]
             self.assertEqual(policy["spec"]["podSelector"]["matchLabels"][
                 "app.kubernetes.io/component"], "api")
-            allowed = policy["spec"]["ingress"][0]["from"][0]["podSelector"]["matchLabels"]
-            self.assertEqual(allowed["app.kubernetes.io/instance"], "profile")
-            self.assertEqual(allowed["attune.dev/bootstrap-api-client"], "true")
+            allowed = [source["podSelector"]["matchLabels"]
+                       for source in policy["spec"]["ingress"][0]["from"]]
+            self.assertTrue(all(selector["app.kubernetes.io/instance"] == "profile"
+                                for selector in allowed))
+            bootstrap, = [selector for selector in allowed
+                          if selector.get("attune.dev/bootstrap-api-client") == "true"]
+            self.assertNotIn("app.kubernetes.io/component", bootstrap)
+            self.assertEqual({selector.get("app.kubernetes.io/component") for selector in allowed
+                              if "app.kubernetes.io/component" in selector}, {"web", "mcp"})
+            for component in ("web", "mcp"):
+                template, = [doc["spec"]["template"] for doc in docs if doc["kind"] == "Deployment"
+                             and doc["spec"]["template"]["metadata"]["labels"].get(
+                                 "app.kubernetes.io/component") == component]
+                selector, = [item for item in allowed
+                             if item.get("app.kubernetes.io/component") == component]
+                self.assertTrue(all(template["metadata"]["labels"].get(key) == value
+                                    for key, value in selector.items()))
             self.assertEqual(policy["spec"]["ingress"][0]["ports"], [
                 {"protocol": "TCP", "port": "http"},
             ])

@@ -30,6 +30,12 @@ spec:
             matchLabels:
               {{- include "attune.selectorLabels" . | nindent 14 }}
               attune.dev/bootstrap-api-client: "true"
+        - podSelector:
+            matchLabels:
+              {{- include "attune.componentLabels" (dict "root" . "component" "web") | nindent 14 }}
+        - podSelector:
+            matchLabels:
+              {{- include "attune.componentLabels" (dict "root" . "component" "mcp") | nindent 14 }}
       ports:
         - protocol: TCP
           port: http

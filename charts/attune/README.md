@@ -1398,10 +1398,11 @@ for platform startup. It keeps the same name and selector when a Helm upgrade
 retains the cohort. Its full API listener remains protected by normal Attune
 authentication and authorization, but Kubernetes readiness does not restrict
 this Service. The recorded profile therefore installs an ingress NetworkPolicy
-for API Pods that permits only Pods from the same Helm release. Use a CNI that
-enforces NetworkPolicy. If an approved in-cluster client runs outside the
-release, add a separate, narrowly scoped ingress policy for that client's Pod
-or namespace selector. Do not route general clients to the bootstrap Service.
+for API Pods that permits the labeled bootstrap clients and the web and MCP
+proxies from the same Helm release. Use a CNI that enforces NetworkPolicy. If
+an approved in-cluster client runs outside the release, add a separate,
+narrowly scoped ingress policy for that client's Pod or namespace selector.
+Do not route general clients to the bootstrap Service.
 
 Keep web ingress on the chart's web Service. That Service serves the UI and
 proxies API and WebSocket traffic to the ordinary readiness-filtered Services.
