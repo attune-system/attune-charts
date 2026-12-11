@@ -107,8 +107,10 @@ class RecordedAdmissionTests(unittest.TestCase):
         self.assertEqual(spec["volumes"][0]["secret"]["secretName"], "recorded-reader")
 
     def test_recorded_api_readiness_preserves_an_internal_bootstrap_path(self):
+        values = deepcopy(PROFILE)
+        values["api"]["service"] = {"port": 80}
         for upgrade in (False, True):
-            docs = workloads(render(PROFILE, upgrade=upgrade))
+            docs = workloads(render(values, upgrade=upgrade))
             bootstrap_api, = [doc for doc in docs if doc["kind"] == "Service"
                               and doc["metadata"]["labels"].get("app.kubernetes.io/component") == "api-bootstrap"]
             self.assertTrue(bootstrap_api["spec"]["publishNotReadyAddresses"])
@@ -122,8 +124,11 @@ class RecordedAdmissionTests(unittest.TestCase):
             allowed = policy["spec"]["ingress"][0]["from"][0]["podSelector"]["matchLabels"]
             self.assertEqual(allowed["app.kubernetes.io/instance"], "profile")
             self.assertEqual(policy["spec"]["ingress"][0]["ports"], [
-                {"protocol": "TCP", "port": 8080},
+                {"protocol": "TCP", "port": "http"},
             ])
+            for service in (bootstrap_api, public_api):
+                self.assertEqual(service["spec"]["ports"][0]["port"], 80)
+                self.assertEqual(service["spec"]["ports"][0]["targetPort"], "http")
             script, = [doc["data"]["recorded-ready.sh"] for doc in docs if doc["kind"] == "ConfigMap"
                        and "recorded-ready.sh" in doc["data"]]
             self.assertIn("sslmode=verify-full", script)
@@ -140,7 +145,7 @@ class RecordedAdmissionTests(unittest.TestCase):
                     self.assertEqual(gate["readinessProbe"]["failureThreshold"], 1)
                     self.assertEqual(main["readinessProbe"]["httpGet"]["path"], "/health/ready")
                 if main["name"] in ("executor", "worker"):
-                    expected = f'http://{bootstrap_api["metadata"]["name"]}:8080'
+                    expected = f'http://{bootstrap_api["metadata"]["name"]}:80'
                     self.assertIn({"name": "ATTUNE_API_URL", "value": expected}, main["env"])
                     wait, = [container for container in pod["initContainers"]
                              if container["name"] == "wait-for-api-platform"]
