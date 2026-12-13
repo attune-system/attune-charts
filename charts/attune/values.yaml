@@ -6,7 +6,7 @@ global:
   imageNamespace: attune-system
   # Stable platform release. Per-image tags or digests can override this value;
   # the init-packs image is versioned independently below.
-  imageTag: "0.11.6"
+  imageTag: "0.11.7"
   imagePullSecrets: []
 
 # Secure workload defaults satisfy Kubernetes Pod Security Admission's
@@ -244,46 +244,46 @@ sharedStorage:
     storageClassName: ""
 
 images:
-  # Published 0.11.6 platform multiarch indexes; digests take precedence over tags.
-  # Platform provenance: docs/published-images-0.11.6.json. NOT corePack.digest.
+  # Published 0.11.7 platform multiarch indexes; digests take precedence over tags.
+  # Platform provenance: docs/published-images-0.11.7.json. NOT corePack.digest.
   api:
     repository: attune/api
-    digest: "sha256:43592263765d091cf8e29c4210bc8273cfc9b47d07cfa2d3a321ce09ca6d9af0"
+    digest: "sha256:4c94d1ab28c770754c119662b92c90635b8e780c9e2c0b12ae8cfefb1ceeea77"
     tag: ""
     pullPolicy: IfNotPresent
   executor:
     repository: attune/executor
-    digest: "sha256:545fc580d987f37b20e7404af1b345f48dd6a2e3c9344bba4def27c1bc889cdc"
+    digest: "sha256:93d3380d9e8e7a16ee9ce760d64f87544ad2b815cd37c8e505b2f3cbf1e18742"
     tag: ""
     pullPolicy: IfNotPresent
   notifier:
     repository: attune/notifier
-    digest: "sha256:cb99b6aec228b97571affd36e7a4f4fcd3a4225213cc7637b8ad60fc6cc91835"
+    digest: "sha256:6663fa822817d34643a2475b4b92ef3c0cea51c93e52eac14a8d64b0019a8d45"
     tag: ""
     pullPolicy: IfNotPresent
   supervisor:
     repository: attune/supervisor
-    digest: "sha256:2d78af9b2dcc04e2e394ba56ca2bc55590de8f18d38952598f645202478a987a"
+    digest: "sha256:677d156f1c2bb10f8053da2a02bd6981e43f3f3e808ed126e9f223f0e62ab027"
     tag: ""
     pullPolicy: IfNotPresent
   mcp:
     repository: attune/agent
-    digest: "sha256:ad197a77e367e80eb4248f3eaf2b5c66c2d2248d02d63fb6b37a5b12014fd771"
+    digest: "sha256:34dd6ece0d393701251ecf98ba76fb97f192987e15f528987d8c9ae83cbeb834"
     tag: ""
     pullPolicy: IfNotPresent
   web:
     repository: attune/web
-    digest: "sha256:27227629ba922fa8530b9a0b2281778c967e730c1bbce7970fc8bafee1207655"
+    digest: "sha256:b17f0e6ba63a7fc0bb91eeceba5a96017db8fe4d857d4a1a3a04150f2123e9af"
     tag: ""
     pullPolicy: IfNotPresent
   migrations:
     repository: attune/migrations
-    digest: "sha256:081c3862b8670c55492e2fc744c8a880cc896ad4769fe74e6eaa52f7f9fecfd2"
+    digest: "sha256:8089a6e067cc512fb85b1d67bb3bbb234cf3f04a3f230558e25fc93eebc7f308"
     tag: ""
     pullPolicy: IfNotPresent
   initUser:
     repository: attune/init-user
-    digest: "sha256:df76517fbaf8162bb991691ced34dca5f595da7e08cd9b0b24b9ccf3f972932d"
+    digest: "sha256:ab925ec44ab7a2f015abf1eae8d92345f3b4ac1bac7e701a0da049053bb57448"
     tag: ""
     pullPolicy: IfNotPresent
   initPacks:
@@ -291,11 +291,11 @@ images:
     digest: "sha256:28ca0c543859a15fb58d9ba790b5b219d63177806a5173049cf3eb09608826d4"
     tag: "core-1.0.13"
     pullPolicy: IfNotPresent
-  # Compatible 0.11.6 agent injected into all pools; runtime image is separate.
+  # Compatible 0.11.7 agent injected into all pools; runtime image is separate.
   # See README for old-core-first rollout/drainage requirements.
   agent:
     repository: attune/agent
-    digest: "sha256:ad197a77e367e80eb4248f3eaf2b5c66c2d2248d02d63fb6b37a5b12014fd771"
+    digest: "sha256:34dd6ece0d393701251ecf98ba76fb97f192987e15f528987d8c9ae83cbeb834"
     tag: ""
     pullPolicy: IfNotPresent
 

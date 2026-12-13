@@ -35,7 +35,10 @@ class Pins(unittest.TestCase):
                            if platform_record_path.exists() else record)
         if platform_record_path.exists():
             self.assertEqual(platform_record["release"], current)
-            for published in platform_record["images"].values():
+            for name, published in platform_record["images"].items():
+                if name == "init-packs":
+                    self.assertEqual(published, record["images"][name])
+                    continue
                 self.assertRegex(published["digest"], r"^sha256:[0-9a-f]{64}$")
                 self.assertEqual(set(published["platforms"]), {"amd64", "arm64"})
                 for platform in published["platforms"].values():

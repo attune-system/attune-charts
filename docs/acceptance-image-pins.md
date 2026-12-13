@@ -1,10 +1,11 @@
 # Published images and owned acceptance
 
-Chart `0.11.11` selects published Attune `0.11.6` platform images, including the
+Chart `0.11.13` selects published Attune `0.11.7` platform images, including the
 injected agent and init-user helper, by immutable AMD64/ARM64 index digest.
-[Platform provenance](published-images-0.11.6.json) records registry manifests,
-configs, source revision `e7a6f01ff13bed8eac1837d42d0cee6ecb55e0e0`, and the
-canonical archive digest for core `1.0.13`. The init-packs image is `core-1.0.13`.
+[Platform provenance](published-images-0.11.7.json) records registry manifests,
+configs, and source revision `f309fd36a016299f4809bd19178a920d7beb7794`. The chart
+retains the measured `core-1.0.13` init-packs image and canonical archive digest
+from [the 0.11.6 provenance](published-images-0.11.6.json).
 The bundled timer is `0.7.10`. Live execution and upgrade acceptance for this
 release remain unverified. The measured `0.11.0` results below are historical.
 
@@ -44,7 +45,7 @@ For a staged forward upgrade, recover a genuine OLD tuple from historical publis
 do not seed the new release and call absent components retired:
 
 1. Preserve OLD `corePack.version`, canonical `corePack.digest`, and init-packs
-   tag/digest. Roll compatible `0.11.6` services and injected agent first. Verify
+   tag/digest. Roll compatible `0.11.7` services and injected agent first. Verify
    rollout, old workers drained/terminated and dispatch eligibility, then old-core
    execution on the new workers, before core activation.
 2. Keep those compatible worker pins and activate the selected core `1.0.13` image.

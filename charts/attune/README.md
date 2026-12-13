@@ -11,11 +11,11 @@ This chart installs the Attune platform, including these components:
 The chart defaults target a small single-node k3s cluster. All platform
 Deployments use one replica, and shared claims use `ReadWriteOnce`.
 
-Chart `0.11.12` targets Attune `0.11.6` and core pack `1.0.13`, using the
+Chart `0.11.13` targets Attune `0.11.7` and core pack `1.0.13`, using the
 independently versioned `core-1.0.13` init-packs image. Defaults pin the published
 AMD64/ARM64 image indexes from release commit
-`e7a6f01ff13bed8eac1837d42d0cee6ecb55e0e0`, including the compatible injected
-agent and init-user helper. [Published provenance](../../docs/published-images-0.11.6.json)
+`f309fd36a016299f4809bd19178a920d7beb7794`, including the compatible injected
+agent and init-user helper. [Published provenance](../../docs/published-images-0.11.7.json)
 records index/child/config digests, source labels and the canonical core archive
 digest for this release.
 Digests override tags;
@@ -673,7 +673,7 @@ and passthrough rendering. The script requires Helm and PyYAML.
 ### HTTP MCP
 
 MCP remains disabled by default. With `mcp.enabled: true`, the pinned Attune
-0.11.6 image serves `/mcp` using **each request's** `Authorization: Bearer <token>`.
+0.11.7 image serves `/mcp` using **each request's** `Authorization: Bearer <token>`.
 Clients obtain their own Attune API token; MCP validates it through `/auth/me`
 and forwards the same caller token for API operations. No bootstrap identity,
 shared login, credential store, login fallback, or token refresh is configured.
@@ -967,7 +967,7 @@ consistent set.
 
 ### Native core 1.0.7 worker compatibility
 
-Chart `0.11.11` selects Attune `0.11.6` and its published core `1.0.13`.
+Chart `0.11.13` selects Attune `0.11.7` and published core `1.0.13`.
 Core `1.0.13` removes the `message` parameter from `core.noop` and `core.sleep`.
 Both actions run silently.
 The rollout requirements below still apply; the measured `0.11.0` / core `1.0.7`
@@ -994,7 +994,7 @@ runtime, sensor or IAM settings:
 
 1. Keep the currently admitted OLD core release: preserve its `corePack.version`,
    `corePack.digest`, `images.initPacks.tag` and `images.initPacks.digest`. Roll out
-   the pinned `0.11.6` injected agent and coordinated service images. Wait for all worker rollouts to complete, old Pods
+   the pinned `0.11.7` injected agent and coordinated service images. Wait for all worker rollouts to complete, old Pods
    to terminate, and old/external workers to drain or be removed from dispatch.
    Verify old-core execution on the new code before proceeding.
 2. Retain those compatible worker pins, then select core `1.0.13` and its actual
@@ -1107,7 +1107,7 @@ an earlier local producer's core checksum.
 
 Historical local `BUILT_NOT_DEPLOYED` acceptance receipts prove their exact source
 and bytes only. The earlier b8 and mixed-source fresh results cannot establish
-acceptance of these published `0.11.6` images. Likewise, image architecture
+acceptance of these published `0.11.7` images. Likewise, image architecture
 metadata is not ARM execution, RWX or proxy/TLS/provider-failure validation.
 
 The chart delegates the deployment payload to the image's `publish_core(base,

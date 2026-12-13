@@ -144,8 +144,12 @@ class ImageIntegration(unittest.TestCase):
         subprocess.run(['docker', 'pull', image], check=True, capture_output=True)
         info = subprocess.check_output(['docker', 'run', '--rm', '--entrypoint', c['command'][0],
                                         image, '--info', '--local'], text=True)
-        provenance = json.loads((ROOT / 'docs/published-images-0.11.6.json').read_text())
-        self.assertEqual(json.loads(info)['git_sha'], provenance['source_revision'])
+        version = yaml.safe_load((ROOT / 'charts/attune/Chart.yaml').read_text())['appVersion']
+        build_info = json.loads(info)
+        self.assertEqual(build_info['version'], version)
+        provenance = ROOT / f'docs/published-images-{version}.json'
+        if provenance.exists():
+            self.assertEqual(build_info['git_sha'], json.loads(provenance.read_text())['source_revision'])
         with socket.socket() as sock:
             sock.bind(('127.0.0.1', 0))
             port = sock.getsockname()[1]
